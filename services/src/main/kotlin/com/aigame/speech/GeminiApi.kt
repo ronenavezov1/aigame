@@ -1,48 +1,78 @@
 package com.aigame.speech
 
-import kotlinx.coroutines.future.await
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.slf4j.LoggerFactory
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.time.Duration
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 
 // ============================================================
 //  לקוח קטן ל-Gemini API (המפתח מ-Google AI Studio). משרת גם את
 //  ההקראה וגם את השמיעה.
 //
+//  OkHttp ולא java.net.http: הוא רץ גם באנדרואיד, ו-java.net.http לא.
+//  (אותה גרסה ש-anthropic-java כבר מביא.)
+//
 //  המפתח עובר ב-header ולא ב-?key= בכתובת: כתובות נכתבות ללוגים,
 //  headers לא.
 // ============================================================
 
-private const val BASE = "https://generativelanguage.googleapis.com/v1beta/models"
-
 private val log = LoggerFactory.getLogger("GeminiApi")
 
-class GeminiApi(private val apiKey: String) {
+private val JSON = "application/json; charset=utf-8".toMediaType()
 
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+class GeminiApi(
+    private val apiKey: String,
+    private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta/models",
+) {
 
-    /** generateContent של [model]. sendAsync + await: ביטול הקורוטינה מבטל גם את הבקשה. */
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        // מודל Pro מפיק משפט ארוך בעד כמה עשרות שניות. ברירת המחדל של OkHttp
+        // לקריאה היא 10 שניות — קצרה מדי.
+        .readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    /** generateContent של [model]. */
     suspend fun generate(model: String, body: JsonObject): JsonObject {
-        val request = HttpRequest.newBuilder(URI("$BASE/$model:generateContent"))
-            .header("Content-Type", "application/json; charset=utf-8")
+        val request = Request.Builder()
+            .url("$baseUrl/$model:generateContent")
             .header("x-goog-api-key", apiKey)
-            // מודל Pro מפיק משפט ארוך בעד כמה עשרות שניות.
-            .timeout(Duration.ofSeconds(60))
-            .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+            .post(body.toString().toRequestBody(JSON))
             .build()
-        val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
-        if (response.statusCode() !in 200..299) {
-            throw GeminiException(response.statusCode(), errorMessage(response.body()))
-        }
-        return Json.parseToJsonElement(response.body()).jsonObject
+        val (status, text) = send(request)
+        if (status !in 200..299) throw GeminiException(status, errorMessage(text))
+        return Json.parseToJsonElement(text).jsonObject
+    }
+
+    /**
+     * enqueue: OkHttp מחכה לתשובה ב-thread משלו, והקורוטינה לא תופסת thread בינתיים.
+     * ביטול הקורוטינה מבטל גם את הקריאה. תשובה שמגיעה אחרי הביטול — נזרקת.
+     */
+    private suspend fun send(request: Request): Pair<Int, String> = suspendCancellableCoroutine { continuation ->
+        val call = http.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWith(Result.failure(e))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resumeWith(runCatching { response.use { it.code to it.body?.string().orEmpty() } })
+            }
+        })
     }
 
     /** גוגל עוטפת שגיאות ב-{"error":{"message":...}}. */

@@ -19,6 +19,8 @@ dependencies {
     // הסוכן ולקוחות ה-LLM — מגיע מ-../aiagent-lib (ראו includeBuild ב-settings.gradle.kts).
     api("com.aiagent:llm-agent:0.1.0")
     implementation("org.slf4j:slf4j-api:2.0.20")
+    // ל-Gemini. אותה גרסה ש-anthropic-java כבר מביא — ורץ גם באנדרואיד.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     testFixturesApi(project(":shared"))
     testFixturesApi("com.aiagent:llm-agent:0.1.0")
