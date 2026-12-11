@@ -26,6 +26,16 @@ class AppProcessTest {
         }
     }
 
+    /** תהליך עם שתי לולאות: אחת נופלת על המספר הראשון, השנייה סופרת. */
+    private class HalfBroken(scope: CoroutineScope, private val numbers: SharedFlow<Int>) : AppProcess(scope) {
+        var count = 0
+
+        override fun CoroutineScope.onStart() {
+            launch(start = CoroutineStart.UNDISPATCHED) { numbers.collect { error("נפלתי") } }
+            launch(start = CoroutineStart.UNDISPATCHED) { numbers.collect { count++ } }
+        }
+    }
+
     private val numbers = MutableSharedFlow<Int>(extraBufferCapacity = 1)
 
     @Test
@@ -60,5 +70,18 @@ class AppProcessTest {
             counter.start()
             counter.start()
         }
+    }
+
+    @Test
+    fun `one loop crashes - the other loops of the process keep running`() = runTest {
+        val process = HalfBroken(backgroundScope, numbers)
+
+        process.start()
+        numbers.tryEmit(1) // הלולאה הראשונה נופלת כאן
+        runCurrent()
+        numbers.tryEmit(2)
+        runCurrent()
+
+        assertEquals(2, process.count)
     }
 }
