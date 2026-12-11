@@ -11,6 +11,7 @@ import com.aigame.objects.Player
 import com.aigame.objects.Task
 import com.aigame.orchestrator.HostOrchestratorContext
 import com.aigame.orchestrator.Llms
+import com.aigame.process.HostProcess
 import com.aigame.repository.AgentRepository
 import com.aigame.repository.FillerRepository
 import com.aigame.repository.HostRepository
@@ -120,11 +121,12 @@ class FakeContext(
 }
 
 /**
- * המארח עם אותו חיווט כמו ב-AppRepository: מצב, זיכרון על הדיסק, מוח מזויף.
+ * המארח עם אותו חיווט כמו ב-AppRepository ו-Main: מצב, זיכרון על הדיסק, מוח מזויף,
+ * ו-HostProcess שכבר רץ.
  * במקום מסך — מאזין שמקריא כל מה שהמארח אומר, ומדווח שסיים.
  *
  * הסקופ הוא לא backgroundScope: advanceUntilIdle לא מחכה לעבודה שרצה שם,
- * והמאזינים של הרפוזיטורים הם בדיוק עבודה כזו.
+ * והתהליך הוא בדיוק עבודה כזו.
  */
 class TestParty(
     test: TestScope,
@@ -135,6 +137,7 @@ class TestParty(
     val scope = CoroutineScope(StandardTestDispatcher(test.testScheduler) + SupervisorJob())
     val appStateManager = AppStateManager()
     val host: HostRepository
+    val process: HostProcess
 
     /** מה שה"מסך" הקריא: טקסט והבעה. */
     val spoken = mutableListOf<Pair<String, Expression>>()
@@ -147,7 +150,8 @@ class TestParty(
         val agent = AgentRepository(appStateManager, Llms(claude = llm))
         appStateManager.updateEnvironment { it.copy(isBrainConfigured = agent.isConfigured) }
         val voice = VoiceRepository(NoTextToSpeech)
-        host = HostRepository(appStateManager, agent, memoryRepository, voice, fillers, scope, Random(7)).also { it.start() }
+        host = HostRepository(appStateManager)
+        process = HostProcess(scope, appStateManager, host, agent, memoryRepository, voice, fillers, Random(7)).also { it.start() }
 
         scope.launch {
             appStateManager.hostState.collect { state ->

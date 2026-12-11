@@ -3,6 +3,7 @@ package com.aigame
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostEvent
 import com.aigame.objects.SpeakerGuess
+import com.aigame.process.HostProcess
 import com.aigame.repository.AgentRepository
 import com.aigame.repository.FillerRepository
 import com.aigame.repository.HostRepository
@@ -25,7 +26,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 
 /**
- * שיחה אמיתית מול Claude: HostRepository → AgentRepository → HostOrchestrator.
+ * שיחה אמיתית מול Claude: HostProcess → AgentRepository → HostOrchestrator.
  *
  * רצה רק עם LIVE_HOST_CHECK=1 ועם מפתח ב-.env — היא עולה כמה סנטים.
  * הזיכרון נכתב לתיקייה זמנית, לא ל-data/ של המסיבה.
@@ -47,7 +48,8 @@ class LiveHostCheck {
             check(agent.isConfigured) { "אין ANTHROPIC_API_KEY ב-.env" }
             val voice = VoiceRepository(NoTextToSpeech)
             val fillers = FillerRepository(NoTextToSpeech, dir.resolve("fillers"))
-            val host = HostRepository(appStateManager, agent, memory, voice, fillers, scope).also { it.start() }
+            val host = HostRepository(appStateManager)
+            HostProcess(scope, appStateManager, host, agent, memory, voice, fillers).start()
 
             // במקום מסך: מדפיס מה המארח אומר, ומדווח שסיים להקריא.
             scope.launch {

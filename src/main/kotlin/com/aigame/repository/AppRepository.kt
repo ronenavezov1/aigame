@@ -13,11 +13,6 @@ import com.aigame.state.AppStateManager
 import com.aigame.state.AppStates
 import com.aigame.storage.MemoryStorage
 import com.aigame.storage.VoiceprintStorage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -37,16 +32,14 @@ private val log = LoggerFactory.getLogger("AppRepository")
 //        ├── speech            SpeechToTextRepository — הקלטה → טקסט
 //        ├── voiceprints       VoiceprintRepository — איתחול וזיהוי טביעות קול
 //        ├── memory            MemoryRepository — הזיכרון; מהמסך: מי נוכח
-//        └── host              HostRepository — המארח (Agent + Memory + Voice)
+//        ├── host              HostRepository — הפקודות למארח
+//        └── agent · voice · fillers   המוח, הקול ומשפטי ההמתנה — בשביל HostProcess
 // ============================================================
 
 class AppRepository(appStateManager: AppStateManager) : AutoCloseable {
 
     /** המצב, לקריאה בלבד: צילום (.value) או האזנה. לכתוב אפשר רק דרך הרפוזיטורים. */
     val states: AppStates = appStateManager
-
-    // SupervisorJob: מאזין אחד שנכשל לא מפיל את השאר.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val dataDir: Path = Path.of(Env.get("PARTY_DATA_DIR", "data")).toAbsolutePath().also {
         Files.createDirectories(it)
@@ -67,7 +60,7 @@ class AppRepository(appStateManager: AppStateManager) : AutoCloseable {
     private val recognizer = speakerRecognizer(Path.of(Env.get("VOICEPRINT_MODEL", "models/wespeaker_en_voxceleb_resnet34_LM.onnx")))
     val voiceprints = VoiceprintRepository(appStateManager, recognizer, VoiceprintStorage(dataDir)).also { it.load() }
 
-    private val agent = AgentRepository(appStateManager)
+    val agent = AgentRepository(appStateManager)
 
     init {
         appStateManager.updateEnvironment {
@@ -79,16 +72,19 @@ class AppRepository(appStateManager: AppStateManager) : AutoCloseable {
         }
     }
 
-    private val voice = VoiceRepository(tts)
+    val voice = VoiceRepository(tts)
 
-    // משפטי ההמתנה מוקלטים ברקע בהדלקה הראשונה, ונשמרים ב-data/fillers.
-    private val fillers = FillerRepository(tts, dataDir.resolve("fillers")).also { scope.launch { it.prepare() } }
+    // משפטי ההמתנה. ההקלטה שלהם רצה ברקע — ב-HostProcess.
+    val fillers = FillerRepository(tts, dataDir.resolve("fillers"))
 
-    val host = HostRepository(appStateManager, agent, memory, voice, fillers, scope).also { it.start() }
+    val host = HostRepository(appStateManager)
     val microphone = MicrophoneRepository(appStateManager, dataDir)
 
-    /** עוצר את המאזינים. אין מה לשמור — כל שינוי בזיכרון כבר נכתב לקובץ. */
-    override fun close() = scope.cancel()
+    /**
+     * אין מה לסגור: שום דבר לא רץ כאן ברקע (זה של התהליכים), ואין מה לשמור —
+     * כל שינוי בזיכרון כבר נכתב לקובץ. נשאר כאן כדי שיהיה מקום אחד לסגור בו.
+     */
+    override fun close() {}
 }
 
 /** יש מודל והספרייה המקומית נטענת — טביעת קול. אחרת בלעדיה, והמסיבה ממשיכה. */

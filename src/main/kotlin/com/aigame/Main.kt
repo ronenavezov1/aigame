@@ -7,6 +7,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
 import com.aigame.process.WakeSchedule
 import com.aigame.process.WakeUpProcess
@@ -55,6 +56,7 @@ fun main() {
     val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val schedule = WakeSchedule.fromEnv()
     val processes = listOf(
+        HostProcess(processScope, stateManager, app.host, app.agent, app.memory, app.voice, app.fillers),
         RecordingProcess(processScope, stateManager, app.microphone, app.speech, app.voiceprints),
         WakeUpProcess(processScope, stateManager, app.memory, schedule),
     )

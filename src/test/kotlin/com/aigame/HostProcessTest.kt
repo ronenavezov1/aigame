@@ -1,8 +1,11 @@
 package com.aigame
 
+import com.aiagent.lib.agent.AgentCapability
 import com.aiagent.lib.agent.AgentHistory
 import com.aiagent.lib.llm.FunctionCall
+import com.aiagent.lib.llm.LlmClient
 import com.aiagent.lib.llm.LlmResponse
+import com.aiagent.lib.llm.ModelTier
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostEvent
@@ -17,6 +20,7 @@ import com.aigame.speech.TextToSpeech
 import com.aigame.state.Expression
 import com.aigame.state.Phase
 import com.aigame.storage.MemoryStorage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -27,7 +31,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class HostRepositoryTest {
+class HostProcessTest {
 
     private val dir = Files.createTempDirectory("host-test")
     private val parties = mutableListOf<TestParty>()
@@ -35,7 +39,7 @@ class HostRepositoryTest {
     @AfterTest
     fun close() = parties.forEach { it.close() }
 
-    private fun TestScope.party(llm: ScriptedLlm?) = TestParty(this, llm, dir).also { parties += it }
+    private fun TestScope.party(llm: LlmClient?) = TestParty(this, llm, dir).also { parties += it }
 
     /** "הפעלה מחדש": מה שנטען מהקבצים, בלי ה-state. */
     private fun restart() = MemoryStorage(dir).load()
@@ -356,5 +360,45 @@ class HostRepositoryTest {
 
         assertEquals(listOf("מה? לא הבנתי." to Expression.SUSPICIOUS), party.spoken)
         assertTrue(llm.seen.isEmpty())
+    }
+
+    @Test
+    fun `after stop - heard events are not handled`() = runTest {
+        val llm = ScriptedLlm { error("לא אמור להיקרא") }
+        val party = party(llm)
+
+        party.process.stop()
+        party.host.hear("היי")
+        advanceUntilIdle()
+
+        assertTrue(llm.seen.isEmpty())
+    }
+
+    @Test
+    fun `stop in the middle of a turn - nothing more is said`() = runTest {
+        val party = party(SlowLlm())
+
+        party.host.hear("היי")
+        advanceTimeBy(1_000) // המוח עוד חושב
+        party.process.stop()
+        advanceUntilIdle()
+
+        assertTrue(party.spoken.isEmpty())
+    }
+
+    /** מוח שחושב לאט: עשר שניות לכל תשובה. */
+    private class SlowLlm : LlmClient {
+        override val providerName = "slow"
+        override fun modelNameFor(tier: ModelTier) = "slow"
+        override suspend fun sendMessage(
+            agentId: String,
+            systemPrompt: String,
+            history: List<AgentHistory>,
+            availableCapabilities: List<AgentCapability>,
+            tier: ModelTier,
+        ): LlmResponse {
+            delay(10_000)
+            return LlmResponse(textReply = "סוף סוף.")
+        }
     }
 }
