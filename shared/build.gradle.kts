@@ -35,12 +35,11 @@ kotlin {
         commonMain.dependencies {
             api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-            // המסך: Compose Multiplatform, ו-ViewModel — אותו API כמו באנדרואיד.
+            // המסך: Compose Multiplatform — אותו API כמו באנדרואיד.
             api("org.jetbrains.compose.runtime:runtime:1.12.1")
             api("org.jetbrains.compose.foundation:foundation:1.12.1")
             api("org.jetbrains.compose.ui:ui:1.12.1")
             api("org.jetbrains.compose.material3:material3:1.9.0")
-            api("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
         }
         named("desktopMain") {
             dependencies {

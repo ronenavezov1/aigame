@@ -6,7 +6,6 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
 import com.aigame.process.WakeUpProcess
@@ -71,15 +70,18 @@ fun main() {
     processes.forEach { it.start() }
     log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", app.hostName, schedule.minMs / 60_000, schedule.maxMs / 60_000)
 
+    // ה-ViewModel חי כל זמן שהמשחק פתוח: אותו אחד לכל החלון.
+    val viewModel = PartyViewModel(app)
     val microphone = JavaSoundMicrophone()
     val speaker = JavaSoundSpeaker()
 
     // גם סגירת חלון, גם Ctrl+C בטרמינל — שתיהן עוברות כאן. קודם התהליכים, אחר כך
-    // הרפוזיטורים. אין מה לשמור: כל שינוי בזיכרון כבר נכתב לקובץ, אז גם נפילת
+    // ה-ViewModel, ובסוף הרפוזיטורים. אין מה לשמור: כל שינוי בזיכרון כבר נכתב לקובץ, אז גם נפילת
     // חשמל לא מאבדת כלום.
     Runtime.getRuntime().addShutdownHook(
         Thread({
             processes.reversed().forEach { it.stop() }
+            viewModel.close()
             app.close()
         }, "stop-on-exit"),
     )
@@ -88,8 +90,6 @@ fun main() {
         val windowState = rememberWindowState(placement = WindowPlacement.Maximized)
 
         Window(onCloseRequest = ::exitApplication, state = windowState, title = app.hostName) {
-            val viewModel = viewModel { PartyViewModel(app) }
-
             MaterialTheme(colorScheme = darkColorScheme()) {
                 PartyScreen(
                     viewModel = viewModel,

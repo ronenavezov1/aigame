@@ -1,5 +1,14 @@
 package com.aigame
 
+import com.aigame.brain.AgentMemory
+import com.aigame.brain.Brain
+import com.aigame.brain.HostInput
+import com.aigame.brain.HostOutput
+import com.aigame.repository.AppRepository
+import com.aigame.speech.NoSpeakerRecognizer
+import com.aigame.speech.NoSpeechToText
+import com.aigame.speech.NoTextToSpeech
+import com.aigame.state.AppStateManager
 import com.aigame.state.EnvironmentState
 import com.aigame.state.HostMemoryState
 import com.aigame.state.HostState
@@ -8,7 +17,12 @@ import com.aigame.state.Phase
 import com.aigame.state.Utterance
 import com.aigame.state.VoiceprintState
 import com.aigame.viewmodel.FaceMode
+import com.aigame.viewmodel.PartyViewModel
 import com.aigame.viewmodel.toUi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -82,5 +96,31 @@ class PartyViewModelTest {
     @Test
     fun `a saturated recording shows up in the notice`() {
         assertTrue(ui(env = EnvironmentState(isMicrophoneTooLoud = true)).notice!!.startsWith("המיקרופון חזק מדי"))
+    }
+
+    /** ה-ViewModel רץ ב-scope משלו: עוקב אחרי ה-states, ואחרי close מפסיק. */
+    @Test
+    fun `the view model follows the states, and stops after close`() = runTest {
+        val stateManager = AppStateManager()
+        val app = AppRepository(
+            stateManager, NoBrain, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer,
+            InMemoryMemoryStore(), InMemoryVoiceprintStore(), InMemoryDataFiles(), "בדיקון",
+        )
+        val viewModel = PartyViewModel(app, CoroutineScope(StandardTestDispatcher(testScheduler)))
+
+        stateManager.updateEnvironment { it.copy(isMicrophoneAvailable = false) }
+        runCurrent()
+        assertTrue("אין מיקרופון" in viewModel.state.value.notice.orEmpty(), viewModel.state.value.notice)
+
+        viewModel.close()
+        stateManager.updateEnvironment { it.copy(isMicrophoneTooLoud = true) }
+        runCurrent()
+        assertFalse("חזק מדי" in viewModel.state.value.notice.orEmpty(), viewModel.state.value.notice)
+    }
+
+    private object NoBrain : Brain {
+        override val isConfigured = false
+        override suspend fun think(input: HostInput, memory: AgentMemory): HostOutput = error("לא בשימוש")
+        override suspend fun profile(name: String, memory: AgentMemory) = Unit
     }
 }

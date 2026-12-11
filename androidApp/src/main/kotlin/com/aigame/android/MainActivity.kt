@@ -11,7 +11,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aigame.ServiceWiring
 import com.aigame.platform.Log
 import com.aigame.process.AppProcess
@@ -50,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var app: AppRepository
     private lateinit var processes: List<AppProcess>
+    private lateinit var viewModel: PartyViewModel
 
     // נרשם כשה-Activity נוצרת — registerForActivityResult חייב לפני onStart.
     private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -81,12 +81,13 @@ class MainActivity : ComponentActivity() {
         processes.forEach { it.start() }
         log.info("{} מוכן", app.hostName)
 
+        viewModel = PartyViewModel(app)
         val microphone = AndroidMicrophone(this)
         val speaker = AndroidSpeaker()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 PartyScreen(
-                    viewModel = viewModel { PartyViewModel(app) },
+                    viewModel = viewModel,
                     microphone = microphone,
                     speaker = speaker,
                     onToggleFullscreen = {}, // כבר במסך מלא
@@ -102,9 +103,10 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) hideSystemBars()
     }
 
-    /** קודם התהליכים, אחר כך הרפוזיטורים. כל שינוי בזיכרון כבר נכתב לקובץ. */
+    /** קודם התהליכים, אחר כך ה-ViewModel, ובסוף הרפוזיטורים. כל שינוי בזיכרון כבר נכתב לקובץ. */
     override fun onDestroy() {
         processes.reversed().forEach { it.stop() }
+        viewModel.close()
         app.close()
         processScope.cancel()
         super.onDestroy()

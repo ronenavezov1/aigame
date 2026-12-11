@@ -1,7 +1,5 @@
 package com.aigame.viewmodel
 
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.aigame.platform.clockText
 import com.aigame.repository.AppRepository
 import com.aigame.state.EnvironmentState
@@ -10,6 +8,10 @@ import com.aigame.state.HostState
 import com.aigame.state.MicrophoneState
 import com.aigame.state.Phase
 import com.aigame.state.VoiceprintState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -20,9 +22,16 @@ import kotlinx.coroutines.flow.stateIn
 //
 //    onEvent   אירוע מהמסך → פונקציה ברפוזיטורי.
 //    state     ה-states של AppStateManager, מתורגמים ל-UiState.
+//    close     מפסיק לעקוב. Main / MainActivity סוגרים אותו ביציאה.
+//
+//  מחלקה רגילה, בלי ViewModel של lifecycle: ככה היא לא תלויה בפלטפורמה.
+//  ה-scope שלה על Dispatchers.Default — ה-Main שייך לפלטפורמה.
 // ============================================================
 
-class PartyViewModel(private val appRepository: AppRepository) : ViewModel() {
+class PartyViewModel(
+    private val appRepository: AppRepository,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
 
     private val states = appRepository.states
 
@@ -31,7 +40,7 @@ class PartyViewModel(private val appRepository: AppRepository) : ViewModel() {
             toUi(memory, host, mic, env, voices, appRepository.hostName)
         }
             .stateIn(
-                viewModelScope,
+                scope,
                 SharingStarted.Eagerly,
                 toUi(
                     states.hostMemoryState.value,
@@ -54,6 +63,8 @@ class PartyViewModel(private val appRepository: AppRepository) : ViewModel() {
         UiEvent.CancelEnrollment -> appRepository.voiceprints.cancelEnrollment()
         is UiEvent.SetPresent -> appRepository.memory.setPresent(event.name, event.present)
     }
+
+    fun close() = scope.cancel()
 }
 
 /** טהור: אותו קלט, אותו פלט. */
