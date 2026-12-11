@@ -123,10 +123,18 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
                 )
             }
 
-            is HostInput.WakeUp ->
+            is HostInput.WakeUp -> {
                 append("עכשיו: קמת מעצמך, בזמן אקראי — אף אחד לא פנה אליך. זה התפקיד שלך עכשיו, " +
-                    "בין אם בא לך ובין אם לא: לחלק משימה או צ'ייסר — או, מדי פעם, פרס. ההגרלה בחרה את: " +
-                    input.chosen.joinToString { "${it.name} (פנייה: ${it.address.hebrew})" } + ".")
+                    "בין אם בא לך ובין אם לא: לחלק משימה או צ'ייסר — או, מדי פעם, פרס. ")
+                val chosen = input.chosen.joinToString { "${it.name} (פנייה: ${it.address.hebrew})" }
+                val group = input.group
+                if (group == null) {
+                    append("ההגרלה בחרה את: $chosen.")
+                } else {
+                    append("ההגרלה בחרה: ${group.hebrew} — $chosen. משימה אחת לכל הקבוצה, יחד. " +
+                        "כשאתה מבקש רעיון מ-invent_task, שלח את שם הקבוצה: ${group.hebrew}.")
+                }
+            }
         }
     }
 

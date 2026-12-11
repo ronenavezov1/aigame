@@ -5,7 +5,9 @@ import com.aiagent.lib.agent.AiAgent
 import com.aiagent.lib.agent.Tool
 import com.aiagent.lib.llm.LlmClient
 import com.aiagent.lib.llm.ModelTier
+import com.aigame.objects.Group
 import com.aigame.objects.Player
+import com.aigame.objects.members
 import com.aigame.objects.TaskExample
 
 // ============================================================
@@ -23,7 +25,7 @@ internal class TaskInventorAgent(
     private val llm: LlmClient,
     private val tier: ModelTier,
 ) {
-    suspend fun run(players: List<Player>): String {
+    suspend fun run(players: List<Player>, group: Group? = null): String {
         val agent = AiAgent(
             AgentConfig(
                 agentId = "task-inventor",
@@ -34,11 +36,11 @@ internal class TaskInventorAgent(
                 maxDepth = 1,
             )
         )
-        return agent.processInput(input(players)).trim()
+        return agent.processInput(input(players, group)).trim()
     }
 
-    private fun input(players: List<Player>): String = buildString {
-        appendLine("משימה ל-${players.size} שחקנים:")
+    private fun input(players: List<Player>, group: Group?): String = buildString {
+        appendLine(if (group == null) "משימה ל-${players.size} שחקנים:" else "משימה ל${group.hebrew} (${players.size} שחקנים):")
         players.forEach { p ->
             appendLine("- ${p.name} (פנייה: ${p.address.hebrew})")
             if (p.background.isNotBlank()) appendLine("  רקע: ${p.background}")
@@ -75,13 +77,17 @@ internal class InventTaskTool(
             "אתה מנסח אותה בסגנון שלך, ורושם עם create_task."
 
     override val parameters = mapOf(
-        "players" to "למי: שמות של שחקנים רשומים, מופרדים בפסיק.",
+        "players" to "למי: שמות של שחקנים רשומים, מופרדים בפסיק — או קבוצה אחת: " +
+            Group.entries.joinToString { it.hebrew } + ".",
     )
 
     override suspend fun execute(args: Map<String, Any>): String {
-        val asked = args["players"]?.toString().orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        val players = asked.mapNotNull { context.memory.player(it) }
+        val text = args["players"]?.toString().orEmpty()
+        // קבוצה: החברים שלה מבין הנוכחים — כמו בהגרלה. אחרת: שמות.
+        val group = Group.parse(text)
+        val players = group?.members(context.memory.present)
+            ?: text.split(",").map { it.trim() }.filter { it.isNotEmpty() }.mapNotNull { context.memory.player(it) }
         if (players.isEmpty()) return "אין שחקנים כאלה. הרשומים: ${context.memory.players.keys.joinToString()}"
-        return inventor.run(players)
+        return inventor.run(players, group)
     }
 }

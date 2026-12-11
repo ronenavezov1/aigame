@@ -5,6 +5,7 @@ import com.aiagent.lib.llm.FunctionCall
 import com.aiagent.lib.llm.LlmResponse
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.Group
 import com.aigame.objects.HostExamples
 import com.aigame.objects.Moment
 import com.aigame.objects.Player
@@ -139,6 +140,55 @@ class HostOrchestratorTest {
         // מה שהממציא החזיר חוזר לסוכן הראשי, שמנסח בעצמו.
         val idea = llm.seen.last().filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData
         assertEquals("לשיר את ההמנון בעמידה על כיסא", idea)
+    }
+
+    private val roni = Player("רוני", address = Address.MALE)
+    private val oren = Player("אורן", address = Address.MALE)
+    private val dana = Player("דנה", address = Address.FEMALE)
+    private val boysAndDana = HostMemoryState(players = listOf(roni, oren, dana).associateBy { it.name })
+
+    /** הסוכן הראשי מבקש מהממציא רעיון ל-[players]; הממציא עונה; הסוכן מסיים. */
+    private fun askInventor(players: String) = ScriptedLlm { history ->
+        val input = (history.first() as AgentHistory.UserInput).text
+        when {
+            input.startsWith("משימה ל") -> LlmResponse(textReply = "צ'ייסר בלי ידיים")
+            history.last() is AgentHistory.UserInput -> LlmResponse(functionCalls = listOf(FunctionCall("invent_task", mapOf("players" to players))))
+            else -> LlmResponse(textReply = "יאללה.")
+        }
+    }
+
+    @Test
+    fun `a group wake-up tells him it is a group`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "כל הבנים — צ'ייסר!") }
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), boysAndDana)).run(HostInput.WakeUp(listOf(roni, oren), Group.BOYS))
+
+        val input = (llm.seen.single().single() as AgentHistory.UserInput).text
+        assertTrue("ההגרלה בחרה: כל הבנים — רוני (פנייה: זכר), אורן (פנייה: זכר)" in input, input)
+        assertTrue("משימה אחת לכל הקבוצה" in input, input)
+    }
+
+    @Test
+    fun `he can ask the inventor for a group - by its name`() = runTest {
+        val llm = askInventor("כל הבנים")
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), boysAndDana)).run(HostInput.WakeUp(listOf(roni, oren), Group.BOYS))
+
+        val inventorInput = llm.seen.map { (it.first() as AgentHistory.UserInput).text }.single { it.startsWith("משימה ל") }
+        assertTrue(inventorInput.startsWith("משימה לכל הבנים (2 שחקנים):"), inventorInput)
+        assertTrue("- רוני" in inventorInput && "- אורן" in inventorInput && "- דנה" !in inventorInput, inventorInput)
+    }
+
+    @Test
+    fun `a group with nobody in it - he is told there is no such player`() = runTest {
+        val llm = askInventor("כל הבנות")
+        val memory = HostMemoryState(players = listOf(roni, oren).associateBy { it.name })
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), memory)).run(HostInput.WakeUp(listOf(roni, oren), Group.EVERYONE))
+
+        assertTrue(llm.seen.none { (it.first() as AgentHistory.UserInput).text.startsWith("משימה ל") }, "הממציא לא נשאל")
+        val result = llm.seen.last().filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData
+        assertTrue(result.startsWith("אין שחקנים כאלה"), result)
     }
 
     @Test
