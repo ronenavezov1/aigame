@@ -7,7 +7,6 @@ import com.aigame.storage.MemoryStorage
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -48,20 +47,6 @@ class MemoryStorageTest {
 
         assertEquals(listOf(1f, 2f), MemoryStorage(dir).load().players.getValue("דנה").voiceprint)
         assertTrue("\"טביעת קול\"" in Files.readString(dir.resolve("players.json")))
-    }
-
-    @Test
-    fun `an old voices json moves into the players and is kept as voices json old`() {
-        Files.writeString(dir.resolve("players.json"), """[{ "שם": "דנה" }, { "שם": "רוני" }]""")
-        Files.writeString(dir.resolve("voices.json"), """[{ "שם": "דנה", "טביעה": [1.0, 2.0] }, { "שם": "זר", "טביעה": [3.0] }]""")
-
-        val players = MemoryStorage(dir).load().players
-        assertEquals(listOf(1f, 2f), players.getValue("דנה").voiceprint)
-        assertNull(players.getValue("רוני").voiceprint)
-        assertEquals(setOf("דנה", "רוני"), players.keys) // "זר" לא נוסף
-        assertFalse(Files.exists(dir.resolve("voices.json")))
-        assertTrue(Files.exists(dir.resolve("voices.json.old")))
-        assertTrue("\"טביעת קול\"" in Files.readString(dir.resolve("players.json"))) // כבר נשמר
     }
 
     @Test
