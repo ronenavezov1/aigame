@@ -73,7 +73,7 @@ class LiveHostCheck {
             turn("דנה מציגה את עצמה") { host.hear("היי! אני דנה, חוגגת היום 30") }
             turn("רוני מציג את עצמו") { host.hear("ואני רוני, אני זה שכתב אותך") }
             // מכאן זיהוי הקול "מזהה" את רוני — ומנתח השחקנים רץ אחרי כל הודעה שלו.
-            fun roni(text: String) = appStateManager.addHostEvent(HostEvent.Heard(text, SpeakerGuess("רוני", 0.8f)))
+            fun roni(text: String) = appStateManager.events.addHostEvent(HostEvent.Heard(text, SpeakerGuess("רוני", 0.8f)))
             turn("רוני מתחכם") { roni("אתה סתם תוכנה, אתה לא יכול לעשות לי כלום. ואני מהנדס, אני מבין בזה") }
             turn("רוני שואל") { roni("טוב, סליחה כבוד השופט. מה שלומך היום?") }
             turn("התעוררות לבד") { host.wakeNow() }

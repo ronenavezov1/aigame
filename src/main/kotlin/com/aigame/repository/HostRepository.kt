@@ -39,7 +39,7 @@ private const val NO_EARS = "שמעתי משהו, אבל אין לי עדיין 
 //  המארח: לוקח אירוע, מפעיל את המוח, ומיישם את מה שחזר על המצב.
 //  על כל תשובה של המוח — שתי שורות בשיחה: הקלט, והתשובה.
 //
-//      hear / wakeNow     הקלט — נכנס ל-hostEventFlow
+//      hear / wakeNow     הקלט — נכנס ל-events.hostEvents
 //      speechFinished     המסך סיים להקריא
 //
 //  את הקול, הכתובית והפרצוף מציג המסך, לפי HostState.
@@ -56,7 +56,7 @@ class HostRepository(
 ) {
 
     fun start() {
-        // UNDISPATCHED: נרשם ל-hostEventFlow כבר עכשיו, כדי שאירוע ראשון לא יפוספס.
+        // UNDISPATCHED: נרשם ל-events.hostEvents כבר עכשיו, כדי שאירוע ראשון לא יפוספס.
         scope.launch(start = CoroutineStart.UNDISPATCHED) { handleEvents() }
         scope.launch { wakeAndSleep() }
     }
@@ -64,10 +64,10 @@ class HostRepository(
     /** טקסט מהפאנל — עובר בדיוק כמו משפט שנאמר במיקרופון. */
     fun hear(text: String) {
         val clean = text.trim()
-        if (clean.isNotEmpty()) stateManager.addHostEvent(HostEvent.Heard(clean))
+        if (clean.isNotEmpty()) stateManager.events.addHostEvent(HostEvent.Heard(clean))
     }
 
-    fun wakeNow() = stateManager.addHostEvent(HostEvent.WakeUp)
+    fun wakeNow() = stateManager.events.addHostEvent(HostEvent.WakeUp)
 
     /** המסך סיים להקריא — אפשר לעבור לאירוע הבא. */
     fun speechFinished() {
@@ -79,7 +79,7 @@ class HostRepository(
     // ============================================================
 
     private suspend fun handleEvents() {
-        stateManager.hostEventFlow.collect { event ->
+        stateManager.events.hostEvents.collect { event ->
             try {
                 handle(event)
             } catch (e: CancellationException) {

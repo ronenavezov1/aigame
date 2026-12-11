@@ -57,7 +57,7 @@ class WakeUpRepository(
             log.info("הזמן הגיע — קם מעצמו")
             // הבאה נקבעת מעכשיו. שיחות לא יזיזו אותה.
             at = schedule()
-            stateManager.addHostEvent(HostEvent.WakeUp)
+            stateManager.events.addHostEvent(HostEvent.WakeUp)
         }
     }
 

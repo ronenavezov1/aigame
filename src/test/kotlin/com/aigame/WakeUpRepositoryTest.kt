@@ -27,7 +27,7 @@ class WakeUpRepositoryTest {
     /** שעון עם טיימר של דקה בדיוק. מחזיר את רשימת ההתעוררויות שנשלחו. */
     private fun TestScope.clockOfOneMinute(): List<HostEvent> {
         val rang = mutableListOf<HostEvent>()
-        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { appStateManager.hostEventFlow.collect { rang += it } }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { appStateManager.events.hostEvents.collect { rang += it } }
         val memory = MemoryRepository(appStateManager, MemoryStorage(dir))
         WakeUpRepository(appStateManager, memory, WakeSchedule(minMs = 60_000, maxMs = 60_000), backgroundScope).start()
         runCurrent()

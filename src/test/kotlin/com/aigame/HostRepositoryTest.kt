@@ -110,7 +110,7 @@ class HostRepositoryTest {
         val llm = ScriptedLlm { error("לא אמור להיקרא") }
         val party = TestParty(this, llm, dir, fillers).also { parties += it }
 
-        party.appStateManager.addHostEvent(HostEvent.Misheard)
+        party.appStateManager.events.addHostEvent(HostEvent.Misheard)
         advanceUntilIdle()
 
         assertEquals(Expression.SUSPICIOUS, party.spoken.single().second)
@@ -151,7 +151,7 @@ class HostRepositoryTest {
         val party = party(llm)
         party.appStateManager.updateHostMemory { it.copy(players = mapOf("רוני" to Player("רוני"))) }
 
-        party.appStateManager.addHostEvent(HostEvent.Heard("אני מהנדס, אני אוהב בירה, ואתה סתם תוכנה", SpeakerGuess("רוני", 0.8f)))
+        party.appStateManager.events.addHostEvent(HostEvent.Heard("אני מהנדס, אני אוהב בירה, ואתה סתם תוכנה", SpeakerGuess("רוני", 0.8f)))
         advanceUntilIdle()
 
         // הוא קיבל את ההודעה שעליו לבדוק שהיא באמת של רוני.
@@ -212,9 +212,9 @@ class HostRepositoryTest {
         val party = party(llm)
         party.appStateManager.updateHostMemory { it.copy(players = listOf("רוני", "דנה").associateWith(::Player)) }
 
-        party.appStateManager.addHostEvent(HostEvent.Heard("עוד בירה", SpeakerGuess("רוני", 0.8f)))
-        party.appStateManager.addHostEvent(HostEvent.Heard("זאת דנה, לא רוני", SpeakerGuess("רוני", 0.55f)))
-        party.appStateManager.addHostEvent(HostEvent.Heard("מישהו ראה את המפתחות?"))
+        party.appStateManager.events.addHostEvent(HostEvent.Heard("עוד בירה", SpeakerGuess("רוני", 0.8f)))
+        party.appStateManager.events.addHostEvent(HostEvent.Heard("זאת דנה, לא רוני", SpeakerGuess("רוני", 0.55f)))
+        party.appStateManager.events.addHostEvent(HostEvent.Heard("מישהו ראה את המפתחות?"))
         advanceUntilIdle()
 
         val guests = party.memory.conversation.filter { it.who != ConversationLine.AGENT }.map { it.who }
@@ -351,7 +351,7 @@ class HostRepositoryTest {
         val llm = ScriptedLlm { error("לא אמור להיקרא") }
         val party = party(llm)
 
-        party.appStateManager.addHostEvent(HostEvent.Misheard)
+        party.appStateManager.events.addHostEvent(HostEvent.Misheard)
         advanceUntilIdle()
 
         assertEquals(listOf("מה? לא הבנתי." to Expression.SUSPICIOUS), party.spoken)

@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
 
 class PartyViewModel(private val appRepository: AppRepository) : ViewModel() {
 
-    private val states = appRepository.appStateManager
+    private val states = appRepository.states
 
     val state: StateFlow<UiState> =
         combine(states.hostMemoryState, states.hostState, states.microphoneState, states.environmentState, states.voiceprintState, ::toUi)

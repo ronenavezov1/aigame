@@ -61,7 +61,7 @@ class MicrophoneRepository(
         val speaker = voiceprints.identify(wav)
         val text = if (stt.isConfigured) transcribe(wav) else null
         log.info("הקלטה: {} · שמעתי: {}", describe(wav), text?.ifBlank { null } ?: "כלום")
-        stateManager.addHostEvent(if (text.isNullOrBlank()) HostEvent.Misheard else HostEvent.Heard(text.trim(), speaker))
+        stateManager.events.addHostEvent(if (text.isNullOrBlank()) HostEvent.Misheard else HostEvent.Heard(text.trim(), speaker))
     }
 
     private suspend fun transcribe(wav: ByteArray): String? = try {

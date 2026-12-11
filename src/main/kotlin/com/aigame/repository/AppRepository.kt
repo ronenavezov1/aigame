@@ -11,6 +11,7 @@ import com.aigame.speech.NoTextToSpeech
 import com.aigame.speech.SherpaSpeakerRecognizer
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.AppStateManager
+import com.aigame.state.AppStates
 import com.aigame.storage.MemoryStorage
 import com.aigame.storage.VoiceprintStorage
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +31,7 @@ private val log = LoggerFactory.getLogger("AppRepository")
 //  המסך — Main בונה אותם.
 //
 //      AppRepository
-//        ├── appStateManager   המצב — מקור האמת היחיד
+//        ├── states            המצב — מקור האמת היחיד, לקריאה בלבד
 //        ├── microphone        MicrophoneRepository — הקלטה → מי אמר ומה → למארח
 //        ├── voiceprints       VoiceprintRepository — איתחול טביעות קול
 //        ├── memory            MemoryRepository — הזיכרון; מהמסך: מי נוכח
@@ -39,13 +40,16 @@ private val log = LoggerFactory.getLogger("AppRepository")
 // ============================================================
 
 class AppRepository private constructor(
-    val appStateManager: AppStateManager,
+    private val appStateManager: AppStateManager,
     val microphone: MicrophoneRepository,
     val voiceprints: VoiceprintRepository,
     val memory: MemoryRepository,
     val host: HostRepository,
     private val scope: CoroutineScope,
 ) : AutoCloseable {
+
+    /** המצב, לקריאה בלבד: צילום (.value) או האזנה. לכתוב אפשר רק דרך הרפוזיטורים. */
+    val states: AppStates get() = appStateManager
 
     /** עוצר את המאזינים. אין מה לשמור — כל שינוי בזיכרון כבר נכתב לקובץ. */
     override fun close() = scope.cancel()

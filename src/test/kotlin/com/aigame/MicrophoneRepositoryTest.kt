@@ -32,7 +32,7 @@ class MicrophoneRepositoryTest {
     /** מה המארח שמע. */
     private fun TestScope.events(): List<HostEvent> {
         val events = mutableListOf<HostEvent>()
-        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { appStateManager.hostEventFlow.collect { events += it } }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { appStateManager.events.hostEvents.collect { events += it } }
         return events
     }
 
