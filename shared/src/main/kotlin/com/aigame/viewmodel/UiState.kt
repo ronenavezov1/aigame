@@ -23,6 +23,9 @@ data class UiState(
     val recent: List<String> = emptyList(),
     /** מתי ההתעוררות הבאה, HH:mm:ss. */
     val nextWake: String? = null,
+    /** טווח ההתעוררות שפועל, בדקות: מה שנשמר בפאנל, ואם לא נשמר — מההגדרות. */
+    val wakeMinMinutes: Int = 5,
+    val wakeMaxMinutes: Int = 10,
     val voices: VoicesUi = VoicesUi(),
     /** אפשר ללחוץ ולדבר. false = הוא חושב או מדבר — אסור להפריע לו. */
     val canTalk: Boolean = true,
@@ -73,6 +76,9 @@ sealed interface UiEvent {
     data class EnrollVoice(val name: String) : UiEvent
 
     data object CancelEnrollment : UiEvent
+
+    /** "שמור" ליד טווח ההתעוררות בפאנל הפיתוח. */
+    data class SetWakeRange(val minMinutes: Int, val maxMinutes: Int) : UiEvent
 
     /** "נוכח" בהגדרות: הגיע הערב, או לא. */
     data class SetPresent(val name: String, val present: Boolean) : UiEvent

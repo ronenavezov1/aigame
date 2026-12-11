@@ -1,6 +1,7 @@
 package com.aigame.repository
 
 import com.aigame.brain.Brain
+import com.aigame.objects.WakeSchedule
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.speech.SpeechToText
 import com.aigame.speech.TextToSpeech
@@ -39,6 +40,8 @@ class AppRepository(
     files: DataFiles,
     /** השם של המארח — מ-style-examples.json. הולך למסך ולזיהוי הדיבור. */
     val hostName: String,
+    /** טווח ההתעוררות מההגדרות (.env). טווח שנשמר בפאנל גובר עליו. */
+    val defaultWake: WakeSchedule,
 ) : AutoCloseable {
 
     /** המצב, לקריאה בלבד: צילום (.value) או האזנה. לכתוב אפשר רק דרך הרפוזיטורים. */

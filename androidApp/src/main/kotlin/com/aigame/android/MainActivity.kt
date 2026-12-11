@@ -69,14 +69,14 @@ class MainActivity : ComponentActivity() {
         val services = ServiceWiring.build(AndroidSettings.settings(), filesDir.toPath(), speakerRecognizer())
         app = AppRepository(
             stateManager, services.brain, services.stt, services.tts, services.recognizer,
-            services.memoryStore, services.voiceprintStore, services.files, services.hostName,
+            services.memoryStore, services.voiceprintStore, services.files, services.hostName, services.wakeSchedule,
         )
 
         // לפי סדר ההפעלה: מי שמאזין לפני מי ששולח.
         processes = listOf(
             HostProcess(processScope, stateManager, app.host, app.agent, app.memory, app.voice, app.fillers),
             RecordingProcess(processScope, stateManager, app.microphone, app.speech, app.voiceprints),
-            WakeUpProcess(processScope, stateManager, app.memory, services.wakeSchedule),
+            WakeUpProcess(processScope, stateManager, app.memory, app.defaultWake),
         )
         processes.forEach { it.start() }
         log.info("{} מוכן", app.hostName)

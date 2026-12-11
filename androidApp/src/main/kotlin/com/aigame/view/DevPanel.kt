@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -28,6 +30,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aigame.viewmodel.UiEvent
@@ -72,9 +75,46 @@ fun DevPanel(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Mo
 
             Text("שחקנים: " + state.players.ifEmpty { listOf("אין עדיין") }.joinToString(", "))
             Text("התעוררות הבאה: ${state.nextWake ?: "—"}")
+            WakeRange(state, onEvent)
 
             Text("יומן", style = MaterialTheme.typography.titleSmall)
             state.recent.forEach { Text(it, fontSize = 13.sp, color = Color(0xFFB8BCC8)) }
         }
     }
+}
+
+/**
+ * "מתעורר כל [ ] עד [ ] דקות [שמור]". השדות מתחילים מהטווח שפועל. "שמור" לחיץ רק כששניהם
+ * מספרים (לפחות 1); הטווח נשמר ב-party.json ותופס מיד.
+ */
+@Composable
+private fun WakeRange(state: UiState, onEvent: (UiEvent) -> Unit) {
+    var min by remember(state.wakeMinMinutes) { mutableStateOf(state.wakeMinMinutes.toString()) }
+    var max by remember(state.wakeMaxMinutes) { mutableStateOf(state.wakeMaxMinutes.toString()) }
+    val minMinutes = min.toIntOrNull()?.takeIf { it >= 1 }
+    val maxMinutes = max.toIntOrNull()?.takeIf { it >= 1 }
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("מתעורר כל")
+        MinutesField(min) { min = it }
+        Text("עד")
+        MinutesField(max) { max = it }
+        Text("דקות")
+        Button(
+            onClick = { if (minMinutes != null && maxMinutes != null) onEvent(UiEvent.SetWakeRange(minMinutes, maxMinutes)) },
+            enabled = minMinutes != null && maxMinutes != null,
+        ) { Text("שמור") }
+    }
+}
+
+/** שדה של דקות: ספרות בלבד, עד שלוש. */
+@Composable
+private fun MinutesField(value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.filter(Char::isDigit).take(3)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.width(56.dp),
+    )
 }

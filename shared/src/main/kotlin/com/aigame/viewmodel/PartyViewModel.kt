@@ -1,5 +1,6 @@
 package com.aigame.viewmodel
 
+import com.aigame.objects.WakeSchedule
 import com.aigame.repository.AppRepository
 import com.aigame.state.EnvironmentState
 import com.aigame.state.HostMemoryState
@@ -37,7 +38,7 @@ class PartyViewModel(
 
     val state: StateFlow<UiState> =
         combine(states.hostMemoryState, states.hostState, states.microphoneState, states.environmentState, states.voiceprintState) { memory, host, mic, env, voices ->
-            toUi(memory, host, mic, env, voices, appRepository.hostName)
+            toUi(memory, host, mic, env, voices, appRepository.hostName, appRepository.defaultWake)
         }
             .stateIn(
                 scope,
@@ -49,6 +50,7 @@ class PartyViewModel(
                     states.environmentState.value,
                     states.voiceprintState.value,
                     appRepository.hostName,
+                    appRepository.defaultWake,
                 ),
             )
 
@@ -62,6 +64,7 @@ class PartyViewModel(
         is UiEvent.EnrollVoice -> appRepository.voiceprints.startEnrollment(event.name)
         UiEvent.CancelEnrollment -> appRepository.voiceprints.cancelEnrollment()
         is UiEvent.SetPresent -> appRepository.memory.setPresent(event.name, event.present)
+        is UiEvent.SetWakeRange -> appRepository.memory.setWakeRange(event.minMinutes, event.maxMinutes)
     }
 
     fun close() = scope.cancel()
@@ -75,6 +78,7 @@ internal fun toUi(
     env: EnvironmentState,
     voices: VoiceprintState,
     hostName: String,
+    defaultWake: WakeSchedule,
 ): UiState = UiState(
     hostName = hostName,
     face = FaceUi(
@@ -93,6 +97,8 @@ internal fun toUi(
     players = memory.players.keys.toList(),
     recent = memory.conversation.takeLast(12).map { "${it.who}: ${it.text}" },
     nextWake = memory.clock.nextWakeAt?.let { clockText(it) },
+    wakeMinMinutes = (memory.clock.wakeSchedule(defaultWake).minMs / 60_000).toInt(),
+    wakeMaxMinutes = (memory.clock.wakeSchedule(defaultWake).maxMs / 60_000).toInt(),
     // באיתחול מקליטים רק בכפתורים של הפאנל — רווח ולחיצה על הפרצוף לא יקטעו את ההקראה.
     canTalk = voices.enrolling == null && !mic.isUnderstanding && host.phase != Phase.THINKING && host.phase != Phase.SPEAKING,
     voices = VoicesUi(
