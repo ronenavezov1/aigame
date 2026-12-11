@@ -27,6 +27,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
+import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,7 +41,8 @@ class HostProcessTest {
     @AfterTest
     fun close() = parties.forEach { it.close() }
 
-    private fun TestScope.party(llm: LlmClient?) = TestParty(this, llm, dir).also { parties += it }
+    private fun TestScope.party(llm: LlmClient?, random: Random = Random(7)) =
+        TestParty(this, llm, dir, random = random).also { parties += it }
 
     /** "הפעלה מחדש": מה שנטען מהקבצים, בלי ה-state. */
     private fun restart() = MemoryStorage(dir).load()
@@ -307,6 +309,32 @@ class HostProcessTest {
         assertEquals(listOf("לשיר ביחד"), party.memory.players.getValue("דנה").tasks)
 
         assertEquals(listOf("לשיר ביחד"), restart().players.getValue("דנה").tasks)
+    }
+
+    /** מגריל תמיד 0: יוצאת קבוצה, הראשונה מבין האפשריות. */
+    private object AlwaysZero : Random() {
+        override fun nextBits(bitCount: Int) = 0
+    }
+
+    @Test
+    fun `a group wake-up counts every member`() = runTest {
+        val party = party(ScriptedLlm { LlmResponse(textReply = "כל הבנים — צ'ייסר!") }, AlwaysZero)
+        party.appStateManager.updateHostMemory {
+            it.copy(
+                players = listOf(
+                    Player("רוני", address = Address.MALE),
+                    Player("אורן", address = Address.MALE),
+                    Player("דנה", address = Address.FEMALE),
+                ).associateBy { p -> p.name },
+            )
+        }
+
+        party.host.wakeNow()
+        advanceUntilIdle()
+
+        assertEquals(mapOf("רוני" to 1, "אורן" to 1, "דנה" to 0), party.memory.players.mapValues { it.value.picks })
+        val first = party.memory.conversation.first().text
+        assertTrue("כל הבנים" in first, first)
     }
 
     @Test

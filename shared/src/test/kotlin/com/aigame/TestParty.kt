@@ -39,6 +39,7 @@ class TestParty(
     llm: LlmClient?,
     dir: Path,
     fillers: FillerRepository = FillerRepository(NoTextToSpeech, FolderDataFiles(dir)),
+    random: Random = Random(7),
 ) {
     val scope = CoroutineScope(StandardTestDispatcher(test.testScheduler) + SupervisorJob())
     val appStateManager = AppStateManager()
@@ -57,7 +58,7 @@ class TestParty(
         appStateManager.updateEnvironment { it.copy(isBrainConfigured = agent.isConfigured) }
         val voice = VoiceRepository(NoTextToSpeech)
         host = HostRepository(appStateManager)
-        process = HostProcess(scope, appStateManager, host, agent, memoryRepository, voice, fillers, Random(7)).also { it.start() }
+        process = HostProcess(scope, appStateManager, host, agent, memoryRepository, voice, fillers, random).also { it.start() }
 
         scope.launch {
             appStateManager.hostState.collect { state ->

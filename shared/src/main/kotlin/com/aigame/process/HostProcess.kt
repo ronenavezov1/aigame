@@ -5,6 +5,8 @@ import com.aigame.brain.HostInput
 import com.aigame.brain.HostOutput
 import com.aigame.objects.Ability
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.Draw
+import com.aigame.objects.drawPlayers
 import com.aigame.objects.HostEvent
 import com.aigame.objects.Player
 import com.aigame.objects.Task
@@ -36,9 +38,6 @@ private val log = LoggerFactory.getLogger("HostProcess")
 
 // כמה זמן המארח נשאר ער אחרי שסיים, לפני שהוא חוזר לישון.
 private const val STAY_AWAKE_MS = 6_000L
-
-// כמה פעמים מתוך מאה ההגרלה בוחרת זוג במקום שחקן אחד.
-private const val PAIR_PERCENT = 30
 
 private const val MISHEARD = "מה? לא הבנתי."
 private const val NO_EARS = "שמעתי משהו, אבל אין לי עדיין אוזניים לעברית. אפשר להקליד ב'ערב'."
@@ -107,9 +106,11 @@ class HostProcess(
                     return
                 }
                 memory.countWakeUp()
-                val chosen = pickPlayers()
-                val line = ConversationLine(ConversationLine.AGENT, "קמתי מעצמי. ההגרלה בחרה: ${chosen.joinToString { it.name }}")
-                respond(HostInput.WakeUp(chosen), line, background)
+                val draw = pickPlayers()
+                val names = draw.players.joinToString { it.name }
+                val chose = draw.group?.let { "${it.hebrew} ($names)" } ?: names
+                val line = ConversationLine(ConversationLine.AGENT, "קמתי מעצמי. ההגרלה בחרה: $chose")
+                respond(HostInput.WakeUp(draw.players, draw.group), line, background)
             }
 
             HostEvent.Misheard -> {
@@ -165,13 +166,11 @@ class HostProcess(
     //  שחקנים
     // ============================================================
 
-    /** מבין מי שהגיע: מי שנבחר הכי מעט קודם; בין שווים — אקראי. לפעמים זוג. */
-    private fun pickPlayers(): List<Player> {
-        val players = states.hostMemoryState.value.present
-        val count = if (players.size >= 2 && random.nextInt(100) < PAIR_PERCENT) 2 else 1
-        val chosen = players.shuffled(random).sortedBy { it.picks }.take(count)
-        memory.markPicked(chosen.map { it.name })
-        return chosen
+    /** מגריל מבין מי שהגיע (ראו drawPlayers), וסופר את כל מי שיצא — גם כל הקבוצה. */
+    private fun pickPlayers(): Draw {
+        val draw = drawPlayers(states.hostMemoryState.value.present, random)
+        memory.markPicked(draw.players.map { it.name })
+        return draw
     }
 
     // ============================================================

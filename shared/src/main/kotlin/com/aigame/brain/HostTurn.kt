@@ -1,5 +1,6 @@
 package com.aigame.brain
 
+import com.aigame.objects.Group
 import com.aigame.objects.Player
 import com.aigame.objects.SpeakerGuess
 import com.aigame.speech.SpeechStyle
@@ -16,8 +17,8 @@ sealed interface HostInput {
     /** מישהו לחץ על הכפתור ואמר את זה (או הקליד בפאנל). speaker — מה זיהוי הקול חושב. */
     data class Heard(val text: String, val speaker: SpeakerGuess? = null) : HostInput
 
-    /** הסוכן התעורר לבד. השחקנים כבר נבחרו בהגרלה. */
-    data class WakeUp(val chosen: List<Player>) : HostInput
+    /** הסוכן התעורר לבד. השחקנים כבר נבחרו בהגרלה; group — אם יצאה קבוצה. */
+    data class WakeUp(val chosen: List<Player>, val group: Group? = null) : HostInput
 }
 
 /** מה שהסוכן החליט להגיד, ואיך. */
