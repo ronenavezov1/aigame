@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,8 +30,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aigame.viewmodel.UiEvent
-import com.aigame.viewmodel.VoicesUi
+import com.aigame.viewmodel.PlayerRow
+import com.aigame.viewmodel.PlayersEvent
+import com.aigame.viewmodel.PlayersUi
 import kotlinx.coroutines.delay
 
 // מה שכל שחקן מקריא באיתחול: כ-15 שניות, עם הרבה צלילים שונים — ככה הטביעה טובה יותר.
@@ -49,8 +51,9 @@ class EnrollActions(
 )
 
 /**
- * ההגדרות (⚙ או F2): לכל שחקן — "נוכח" (הגיע הערב?), וטביעת הקול: מי כבר
- * עשה איתחול, וכפתור איתחול — גם למי שכבר עשה, למשל אחרי שהחליפו מיקרופון.
+ * השחקנים (👥 או F2): לכל שחקן — נמצא או הלך, טביעת הקול (מי כבר עשה איתחול,
+ * וכפתור איתחול — גם למי שכבר עשה, למשל אחרי שהחליפו מיקרופון), ו-🗑 למחיקה.
+ * המחיקה — רק אחרי אישור, והיא מוחקת גם את טביעת הקול.
  *
  * איתחול: לוחצים "איתחול" — ההקלטה מתחילה מיד. השחקן מקריא, ולוחצים
  * "סיימתי — שמור". פס העוצמה מראה כל הזמן שהמיקרופון באמת קולט.
@@ -58,16 +61,18 @@ class EnrollActions(
  * הכפתורים כאן לא לוקחים פוקוס: ככה רווח נשאר הכפתור של המיקרופון.
  */
 @Composable
-fun VoicePanel(
-    hostName: String,
-    voices: VoicesUi,
+fun PlayersPanel(
+    players: PlayersUi,
     micLevel: Float,
-    onEvent: (UiEvent) -> Unit,
+    onEvent: (PlayersEvent) -> Unit,
     enroll: EnrollActions,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val noFocus = Modifier.focusProperties { canFocus = false }
+    val hostName = players.hostName
+    // מי ביקש למחוק — השורה שלו מחכה ל"כן". null = אף אחד.
+    var deleting by remember { mutableStateOf<String?>(null) }
 
     Surface(
         modifier = modifier.width(440.dp).padding(16.dp),
@@ -80,51 +85,74 @@ fun VoicePanel(
             Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val enrolling = voices.enrolling
+            val enrolling = players.enrolling
             if (enrolling != null) {
                 // באמצע איתחול אין "סגור": רק לשמור, או לבטל.
-                Enrollment(enrolling, hostName, voices, micLevel, enroll, noFocus)
+                Enrollment(enrolling, hostName, players, micLevel, enroll, noFocus)
                 return@Column
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("הגדרות — מי כאן, וטביעות קול", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text("👥 שחקנים · F2", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = onClose, modifier = noFocus) { Text("✕ סגור") }
             }
             Text(
-                "סמנו מי הגיע — מי שלא, $hostName לא יפנה אליו. כל שחקן עושה איתחול קול פעם אחת, וככה $hostName יודע מי מדבר.",
+                "סמנו מי נמצא — מי שהלך או לא הגיע, $hostName לא יפנה אליו. כל שחקן עושה איתחול קול פעם אחת, וככה $hostName יודע מי מדבר.",
                 color = Color(0xFFB8BCC8),
             )
 
-            if (voices.players.isEmpty()) Text("אין עדיין שחקנים. מי שמציג את עצמו למארח — יופיע כאן.")
-            voices.players.forEach { row ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Checkbox(
-                        checked = row.present,
-                        onCheckedChange = { onEvent(UiEvent.SetPresent(row.name, it)) },
-                        modifier = noFocus,
-                    )
-                    Text(
-                        if (row.present) row.name else "${row.name} (לא הגיע)",
-                        color = if (row.present) Color.Unspecified else Color(0xFF7A7F8C),
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (row.enrolled) {
-                        Text("✓ רשום", color = Color(0xFF7BD88F))
-                        // הטביעה הישנה מתחלפת רק כשההקלטה החדשה נשמרת. ביטול — נשארת הישנה.
-                        TextButton(onClick = { enroll.start(row.name) }, modifier = noFocus) { Text("🎙 מחדש") }
-                    } else {
-                        Button(onClick = { enroll.start(row.name) }, modifier = noFocus) { Text("🎙 איתחול") }
-                    }
+            if (players.rows.isEmpty()) Text("אין עדיין שחקנים. מי שמציג את עצמו למארח — יופיע כאן.")
+            players.rows.forEach { row ->
+                if (deleting == row.name) {
+                    ConfirmDelete(row.name, noFocus, onYes = { onEvent(PlayersEvent.DeletePlayer(row.name)); deleting = null }, onNo = { deleting = null })
+                } else {
+                    PlayerLine(row, onEvent, enroll, noFocus, onDelete = { deleting = row.name })
                 }
             }
         }
     }
 }
 
+/** שורה של שחקן: נמצא / הלך, טביעת הקול, ו-🗑. */
+@Composable
+private fun PlayerLine(row: PlayerRow, onEvent: (PlayersEvent) -> Unit, enroll: EnrollActions, noFocus: Modifier, onDelete: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Checkbox(
+            checked = row.present,
+            onCheckedChange = { onEvent(PlayersEvent.SetPresent(row.name, it)) },
+            modifier = noFocus,
+        )
+        Text(
+            if (row.present) row.name else "${row.name} (לא כאן)",
+            color = if (row.present) Color.Unspecified else Color(0xFF7A7F8C),
+            modifier = Modifier.weight(1f),
+        )
+        if (row.enrolled) {
+            Text("✓ רשום", color = Color(0xFF7BD88F))
+            // הטביעה הישנה מתחלפת רק כשההקלטה החדשה נשמרת. ביטול — נשארת הישנה.
+            TextButton(onClick = { enroll.start(row.name) }, modifier = noFocus) { Text("🎙 מחדש") }
+        } else {
+            Button(onClick = { enroll.start(row.name) }, modifier = noFocus) { Text("🎙 איתחול") }
+        }
+        TextButton(onClick = onDelete, modifier = noFocus) { Text("🗑") }
+    }
+}
+
+/** במקום השורה, עד שעונים: למחוק את השחקן וטביעת הקול שלו? */
+@Composable
+private fun ConfirmDelete(name: String, noFocus: Modifier, onYes: () -> Unit, onNo: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("למחוק את $name וטביעת הקול שלו?", color = Color(0xFFFFB86B))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onYes, modifier = noFocus) { Text("כן, למחוק") }
+            OutlinedButton(onClick = onNo, modifier = noFocus) { Text("לא") }
+        }
+    }
+}
+
 /** איתחול של שחקן אחד: מקליט מהרגע שלחצו "איתחול", עד "שמור". */
 @Composable
-private fun Enrollment(name: String, hostName: String, voices: VoicesUi, micLevel: Float, enroll: EnrollActions, noFocus: Modifier) {
+private fun Enrollment(name: String, hostName: String, voices: PlayersUi, micLevel: Float, enroll: EnrollActions, noFocus: Modifier) {
     // כמה זמן מקליטים — רק של התצוגה.
     var seconds by remember { mutableIntStateOf(0) }
     LaunchedEffect(voices.recording) {

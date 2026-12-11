@@ -34,15 +34,18 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aigame.viewmodel.UiEvent
-import com.aigame.viewmodel.UiState
+import com.aigame.viewmodel.EveningEvent
+import com.aigame.viewmodel.EveningUi
 
-/** פאנל הפיתוח (F1): להקליד במקום לדבר, להעיר את המארח, ולראות מה קורה. */
+/**
+ * הערב (🌙 / F1): להקליד במקום לדבר, להעיר את המארח, לראות מי פה ומה קורה,
+ * את השעון המעורר — ולהתחיל ערב חדש.
+ */
 @Composable
-fun DevPanel(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Modifier) {
+fun EveningPanel(state: EveningUi, onEvent: (EveningEvent) -> Unit, modifier: Modifier = Modifier) {
     var text by remember { mutableStateOf("") }
     val send = {
-        if (text.isNotBlank()) onEvent(UiEvent.Typed(text))
+        if (text.isNotBlank()) onEvent(EveningEvent.Typed(text))
         text = ""
     }
 
@@ -57,7 +60,7 @@ fun DevPanel(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Mo
             Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("פאנל פיתוח · F1", style = MaterialTheme.typography.titleMedium)
+            Text("🌙 ערב · F1", style = MaterialTheme.typography.titleMedium)
 
             OutlinedTextField(
                 value = text,
@@ -71,15 +74,17 @@ fun DevPanel(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Mo
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = send) { Text("שלח") }
-                OutlinedButton(onClick = { onEvent(UiEvent.WakeNow) }) { Text("העֵר אותו") }
+                OutlinedButton(onClick = { onEvent(EveningEvent.WakeNow) }) { Text("העֵר אותו") }
             }
 
-            Text("שחקנים: " + state.players.ifEmpty { listOf("אין עדיין") }.joinToString(", "))
+            Text("כאן הערב: " + state.present.ifEmpty { listOf("אף אחד עוד") }.joinToString(", "))
             Text("התעוררות הבאה: ${state.nextWake ?: "—"}")
             WakeRange(state, onEvent)
 
             Text("יומן", style = MaterialTheme.typography.titleSmall)
             state.recent.forEach { Text(it, fontSize = 13.sp, color = Color(0xFFB8BCC8)) }
+
+            NewEvening(onEvent)
         }
     }
 }
@@ -89,7 +94,7 @@ fun DevPanel(state: UiState, onEvent: (UiEvent) -> Unit, modifier: Modifier = Mo
  * מספרים (לפחות 1); הטווח נשמר ב-party.json ותופס מיד.
  */
 @Composable
-private fun WakeRange(state: UiState, onEvent: (UiEvent) -> Unit) {
+private fun WakeRange(state: EveningUi, onEvent: (EveningEvent) -> Unit) {
     var min by remember(state.wakeMinMinutes) { mutableStateOf(state.wakeMinMinutes.toString()) }
     var max by remember(state.wakeMaxMinutes) { mutableStateOf(state.wakeMaxMinutes.toString()) }
     val minMinutes = min.toIntOrNull()?.takeIf { it >= 1 }
@@ -103,7 +108,7 @@ private fun WakeRange(state: UiState, onEvent: (UiEvent) -> Unit) {
         MinutesField(max) { max = it }
         Text("דקות")
         Button(
-            onClick = { if (minMinutes != null && maxMinutes != null) onEvent(UiEvent.SetWakeRange(minMinutes, maxMinutes)) },
+            onClick = { if (minMinutes != null && maxMinutes != null) onEvent(EveningEvent.SetWakeRange(minMinutes, maxMinutes)) },
             enabled = minMinutes != null && maxMinutes != null,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) { Text("שמור", maxLines = 1, softWrap = false) }
@@ -120,4 +125,22 @@ private fun MinutesField(value: String, onChange: (String) -> Unit) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.width(52.dp),
     )
+}
+
+/**
+ * "ערב חדש" — רק אחרי אישור: לחיצה אחת מחליפה את הכפתור בשאלה. השחקנים וטביעות
+ * הקול נשארים; המשימות, ההגרלות, מי הגיע, השעון והשיחה מתאפסים.
+ */
+@Composable
+private fun NewEvening(onEvent: (EveningEvent) -> Unit) {
+    var asking by remember { mutableStateOf(false) }
+    if (!asking) {
+        OutlinedButton(onClick = { asking = true }) { Text("🌙 ערב חדש") }
+        return
+    }
+    Text("בטוח? המשימות, ההגרלות והשעון יתאפסו, וכולם יסומנו \"לא הגיע\". השחקנים וטביעות הקול נשארים.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { onEvent(EveningEvent.NewEvening); asking = false }) { Text("כן, ערב חדש") }
+        OutlinedButton(onClick = { asking = false }) { Text("לא") }
+    }
 }

@@ -42,21 +42,28 @@ import androidx.compose.ui.unit.sp
 import com.aigame.devices.Microphone
 import com.aigame.devices.Speaker
 import com.aigame.viewmodel.FaceMode
+import com.aigame.viewmodel.EveningEvent
+import com.aigame.viewmodel.EveningUi
+import com.aigame.viewmodel.EveningViewModel
+import com.aigame.viewmodel.PartyEvent
+import com.aigame.viewmodel.PartyUi
 import com.aigame.viewmodel.PartyViewModel
-import com.aigame.viewmodel.UiEvent
-import com.aigame.viewmodel.UiState
+import com.aigame.viewmodel.PlayersEvent
+import com.aigame.viewmodel.PlayersUi
+import com.aigame.viewmodel.PlayersViewModel
 
 // ============================================================
 //  המסך — כל מה שבצד של המשתמש: מסך, מיקרופון, רמקול.
-//  מאזין ל-UiState ומעדכן תמונה (הפרצוף), טקסט (הכתובית) וקול
-//  (SpeechPlayer). כל פעולה של המשתמש יוצאת כ-UiEvent.
+//  מאזין ל-PartyUi ומעדכן תמונה (הפרצוף), טקסט (הכתובית) וקול
+//  (SpeechPlayer). כל פעולה של המשתמש יוצאת כאירוע ל-ViewModel שלה:
+//  הפרצוף — PartyViewModel, הערב — EveningViewModel, השחקנים — PlayersViewModel.
 //
 //  הכפתור: רווח, PageUp או PageDown (מה שקליקר של מצגות שולח),
 //  או לחיצה ארוכה בעכבר על הפרצוף. מחזיקים — המיקרופון מקליט.
 //  עוזבים — ההקלטה יוצאת ב-TalkReleased.
 //
-//    ⌨ / F1  פאנל פיתוח: הקלדה במקום דיבור, יומן, "העֵר אותו"
-//    ⚙ / F2  הגדרות: טביעות קול — איתחול לכל שחקן, כדי שהמארח ידע מי מדבר
+//    🌙 / F1  ערב: הקלדה במקום דיבור, יומן, "העֵר אותו", השעון המעורר, ערב חדש
+//    👥 / F2  שחקנים: נמצא / הלך, טביעות קול — איתחול לכל שחקן, ומחיקה
 //    (הכפתורים — בשביל המגע: בטאבלט אין F1 ו-F2.)
 //
 //  כשהוא חושב או מדבר הכפתור נעול: אסור להפריע לו.
@@ -69,21 +76,34 @@ import com.aigame.viewmodel.UiState
 private val TALK_KEYS = setOf(Key.Spacebar, Key.PageUp, Key.PageDown)
 
 @Composable
-fun PartyScreen(viewModel: PartyViewModel, microphone: Microphone, speaker: Speaker, onToggleFullscreen: () -> Unit) {
-    val state by viewModel.state.collectAsState()
-    PartyScreen(state, microphone, speaker, viewModel::onEvent, onToggleFullscreen)
+fun PartyScreen(
+    party: PartyViewModel,
+    evening: EveningViewModel,
+    players: PlayersViewModel,
+    microphone: Microphone,
+    speaker: Speaker,
+    onToggleFullscreen: () -> Unit,
+) {
+    val state by party.state.collectAsState()
+    val eveningState by evening.state.collectAsState()
+    val playersState by players.state.collectAsState()
+    PartyScreen(state, eveningState, playersState, microphone, speaker, party::onEvent, evening::onEvent, players::onEvent, onToggleFullscreen)
 }
 
 @Composable
 fun PartyScreen(
-    state: UiState,
+    state: PartyUi,
+    evening: EveningUi,
+    players: PlayersUi,
     microphone: Microphone,
     speaker: Speaker,
-    onEvent: (UiEvent) -> Unit,
+    onEvent: (PartyEvent) -> Unit,
+    onEveningEvent: (EveningEvent) -> Unit,
+    onPlayersEvent: (PlayersEvent) -> Unit,
     onToggleFullscreen: () -> Unit,
 ) {
-    var devOpen by remember { mutableStateOf(false) }
-    var voicesOpen by remember { mutableStateOf(false) }
+    var eveningOpen by remember { mutableStateOf(false) }
+    var playersOpen by remember { mutableStateOf(false) }
     var micLevel by remember { mutableFloatStateOf(0f) }
     var mouthOpen by remember { mutableFloatStateOf(0f) }
     val focus = remember { FocusRequester() }
@@ -95,14 +115,14 @@ fun PartyScreen(
 
     val startMic: () -> Boolean = {
         val ok = microphone.start { micLevel = it }
-        onEvent(if (ok) UiEvent.TalkPressed else UiEvent.MicrophoneUnavailable)
+        onEvent(if (ok) PartyEvent.TalkPressed else PartyEvent.MicrophoneUnavailable)
         ok
     }
     /** עוצר את המיקרופון. keep = false: ההקלטה נזרקת (ביטול). */
     val stopMic = { keep: Boolean ->
         val recording = microphone.stop()
         micLevel = 0f
-        onEvent(UiEvent.TalkReleased(recording.takeIf { keep }))
+        onEvent(PartyEvent.TalkReleased(recording.takeIf { keep }))
     }
 
     // הכפתור (רווח, קליקר, או הפרצוף). press נקרא שוב ושוב כשמקש מוחזק.
@@ -118,25 +138,25 @@ fun PartyScreen(
     // האיתחול מקליט מהכפתורים של הפאנל: "איתחול" מתחיל, "שמור" עוצר ושולח.
     val enroll = EnrollActions(
         start = { name ->
-            onEvent(UiEvent.EnrollVoice(name))
+            onPlayersEvent(PlayersEvent.EnrollVoice(name))
             startMic()
         },
         save = { stopMic(true) },
         retry = { startMic() },
         cancel = {
             stopMic(false)
-            onEvent(UiEvent.CancelEnrollment)
+            onPlayersEvent(PlayersEvent.CancelEnrollment)
         },
     )
 
     // הפוקוס חוזר לשורש כשהפאנל נסגר, אחרת הכפתור לא מגיע.
-    LaunchedEffect(devOpen) { if (!devOpen) focus.requestFocus() }
+    LaunchedEffect(eveningOpen) { if (!eveningOpen) focus.requestFocus() }
 
     SpeechPlayer(
         utterance = state.speech,
         speaker = speaker,
         onLevel = { mouthOpen = it },
-        onFinished = { onEvent(UiEvent.SpeechFinished) },
+        onFinished = { onEvent(PartyEvent.SpeechFinished) },
     )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -147,15 +167,15 @@ fun PartyScreen(
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (e.key) {
-                        Key.F1 -> { devOpen = !devOpen; true }
-                        Key.F2 -> { voicesOpen = !voicesOpen; true }
+                        Key.F1 -> { eveningOpen = !eveningOpen; true }
+                        Key.F2 -> { playersOpen = !playersOpen; true }
                         Key.F11 -> { onToggleFullscreen(); true }
                         else -> false
                     }
                 }
                 .focusRequester(focus)
                 .focusable()
-                .onKeyEvent { e -> talkKey(e, devOpen, press, release) },
+                .onKeyEvent { e -> talkKey(e, eveningOpen, press, release) },
         ) {
             FaceView(
                 face = state.face,
@@ -194,42 +214,41 @@ fun PartyScreen(
                 )
             }
 
-            if (devOpen) {
-                DevPanel(state, onEvent, Modifier.align(Alignment.TopStart))
+            if (eveningOpen) {
+                EveningPanel(evening, onEveningEvent, Modifier.align(Alignment.TopStart))
             }
 
             // באמצע איתחול הפאנל נשאר פתוח — שם הטקסט להקראה.
-            if (voicesOpen || state.voices.enrolling != null) {
-                VoicePanel(
-                    hostName = state.hostName,
-                    voices = state.voices,
+            if (playersOpen || players.enrolling != null) {
+                PlayersPanel(
+                    players = players,
                     micLevel = micLevel,
-                    onEvent = onEvent,
+                    onEvent = onPlayersEvent,
                     enroll = enroll,
-                    onClose = { voicesOpen = false },
+                    onClose = { playersOpen = false },
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
             } else {
                 // לא לוקחים פוקוס: ככה רווח נשאר הכפתור של המיקרופון.
                 Row(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
                     TextButton(
-                        onClick = { devOpen = !devOpen },
+                        onClick = { eveningOpen = !eveningOpen },
                         modifier = Modifier.focusProperties { canFocus = false },
-                    ) { Text("⌨ פיתוח", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
+                    ) { Text("🌙 ערב", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
                     TextButton(
-                        onClick = { voicesOpen = true },
+                        onClick = { playersOpen = true },
                         modifier = Modifier.focusProperties { canFocus = false },
-                    ) { Text("⚙ הגדרות", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
+                    ) { Text("👥 שחקנים", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
                 }
             }
         }
     }
 }
 
-/** הקש של הכפתור. כשהפאנל פתוח רווח שייך להקלדה, ורק הקליקר עובד. */
-private fun talkKey(e: KeyEvent, devOpen: Boolean, press: () -> Unit, release: () -> Unit): Boolean {
+/** הקש של הכפתור. כשמסך הערב פתוח רווח שייך להקלדה, ורק הקליקר עובד. */
+private fun talkKey(e: KeyEvent, eveningOpen: Boolean, press: () -> Unit, release: () -> Unit): Boolean {
     if (e.key !in TALK_KEYS) return false
-    if (devOpen && e.key == Key.Spacebar) return false
+    if (eveningOpen && e.key == Key.Spacebar) return false
     when (e.type) {
         KeyEventType.KeyDown -> press()
         KeyEventType.KeyUp -> release()

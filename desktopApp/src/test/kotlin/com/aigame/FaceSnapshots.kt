@@ -10,8 +10,9 @@ import com.aigame.devices.Microphone
 import com.aigame.devices.Speaker
 import com.aigame.viewmodel.FaceMode
 import com.aigame.viewmodel.FaceUi
-import com.aigame.viewmodel.UiState
-import com.aigame.viewmodel.VoicesUi
+import com.aigame.viewmodel.EveningUi
+import com.aigame.viewmodel.PartyUi
+import com.aigame.viewmodel.PlayersUi
 import kotlinx.coroutines.awaitCancellation
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -38,27 +39,32 @@ class FaceSnapshots {
         val out = File(System.getenv("SNAPSHOTS_DIR") ?: return).apply { mkdirs() }
         val speech = "דנה, את בוחרת: שיר במלואו או שלוק. יש לך עשר שניות."
         val cases = listOf(
-            "sleeping" to UiState(face = FaceUi(FaceMode.SLEEPING)),
-            "listening" to UiState(face = FaceUi(FaceMode.LISTENING)),
-            "thinking" to UiState(face = FaceUi(FaceMode.THINKING)),
-            "speaking" to UiState(
+            "sleeping" to PartyUi(face = FaceUi(FaceMode.SLEEPING)),
+            "listening" to PartyUi(face = FaceUi(FaceMode.LISTENING)),
+            "thinking" to PartyUi(face = FaceUi(FaceMode.THINKING)),
+            "speaking" to PartyUi(
                 face = FaceUi(FaceMode.SPEAKING, Expression.HAPPY),
                 subtitle = speech,
                 speech = Utterance(speech, audio = byteArrayOf()),
             ),
-            "evil" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.EVIL), notice = "אין זיהוי דיבור — אפשר להקליד בפאנל הפיתוח"),
-            "laughing" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.LAUGHING)),
-            "suspicious" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.SUSPICIOUS)),
-            "surprised" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.SURPRISED)),
-            "enroll-failed" to UiState(
-                face = FaceUi(FaceMode.SLEEPING),
-                voices = VoicesUi(enrolling = "רוני", problem = "ההקלטה קצרה מדי (0.4 שניות) — צריך להקריא את כל הטקסט, לפחות 4 שניות."),
+            "evil" to PartyUi(face = FaceUi(FaceMode.AWAKE, Expression.EVIL), notice = "אין זיהוי דיבור — אפשר להקליד ב'ערב'"),
+            "laughing" to PartyUi(face = FaceUi(FaceMode.AWAKE, Expression.LAUGHING)),
+            "suspicious" to PartyUi(face = FaceUi(FaceMode.AWAKE, Expression.SUSPICIOUS)),
+            "surprised" to PartyUi(face = FaceUi(FaceMode.AWAKE, Expression.SURPRISED)),
+        ).map { (name, party) -> Triple(name, party, PlayersUi()) } + listOf(
+            Triple(
+                "enroll-failed",
+                PartyUi(face = FaceUi(FaceMode.SLEEPING)),
+                PlayersUi(enrolling = "רוני", problem = "ההקלטה קצרה מדי (0.4 שניות) — צריך להקריא את כל הטקסט, לפחות 4 שניות."),
             ),
-            "enroll-recording" to UiState(face = FaceUi(FaceMode.LISTENING), voices = VoicesUi(enrolling = "רוני", recording = true)),
+            Triple("enroll-recording", PartyUi(face = FaceUi(FaceMode.LISTENING)), PlayersUi(enrolling = "רוני", recording = true)),
         )
-        for ((name, state) in cases) {
+        for ((name, state, players) in cases) {
             ImageComposeScene(1280, 720, Density(1f)) {
-                PartyScreen(state, NoMicrophone, MouthOpen, onEvent = {}, onToggleFullscreen = {})
+                PartyScreen(
+                    state, EveningUi(), players, NoMicrophone, MouthOpen,
+                    onEvent = {}, onEveningEvent = {}, onPlayersEvent = {}, onToggleFullscreen = {},
+                )
             }.use { scene ->
                 // שלושה פריימים: הרכבה, אפקטים (הקול מתחיל), ואנימציה שהגיעה ליעד.
                 scene.render(0)

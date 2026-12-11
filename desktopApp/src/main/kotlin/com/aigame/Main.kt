@@ -14,7 +14,9 @@ import com.aigame.state.AppStateManager
 import com.aigame.view.PartyScreen
 import com.aigame.devices.JavaSoundMicrophone
 import com.aigame.devices.JavaSoundSpeaker
+import com.aigame.viewmodel.EveningViewModel
 import com.aigame.viewmodel.PartyViewModel
+import com.aigame.viewmodel.PlayersViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,7 +30,7 @@ private val log = LoggerFactory.getLogger("Main")
 //  השכבות, מלמעלה למטה:
 //
 //    view/         צד המשתמש: המסך, ו-devices/ — מיקרופון ורמקול
-//    viewmodel/    מתרגם את ה-states ל-UiState, ואירועים לפונקציות ברפוזיטורי
+//    viewmodel/    שלושה: הפרצוף, הערב, השחקנים — states למסך, ואירועים לרפוזיטורים
 //    repository/   פסיביים: עושים משהו רק כשקוראים להם, ומעדכנים states
 //    process/      חיים בלי מסך: start / stop, מאזינים ומגיבים. Main מפעיל אותם
 //    state/        AppStateManager וה-States — מקור האמת היחיד
@@ -70,18 +72,18 @@ fun main() {
     processes.forEach { it.start() }
     log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", app.hostName, schedule.minMs / 60_000, schedule.maxMs / 60_000)
 
-    // ה-ViewModel חי כל זמן שהמשחק פתוח: אותו אחד לכל החלון.
-    val viewModel = PartyViewModel(app)
+    // ה-ViewModels חיים כל זמן שהמשחק פתוח: הפרצוף, מסך הערב ומסך השחקנים.
+    val viewModels = ViewModels(PartyViewModel(app), EveningViewModel(app), PlayersViewModel(app))
     val microphone = JavaSoundMicrophone()
     val speaker = JavaSoundSpeaker()
 
     // גם סגירת חלון, גם Ctrl+C בטרמינל — שתיהן עוברות כאן. קודם התהליכים, אחר כך
-    // ה-ViewModel, ובסוף הרפוזיטורים. אין מה לשמור: כל שינוי בזיכרון כבר נכתב לקובץ, אז גם נפילת
+    // ה-ViewModels, ובסוף הרפוזיטורים. אין מה לשמור: כל שינוי בזיכרון כבר נכתב לקובץ, אז גם נפילת
     // חשמל לא מאבדת כלום.
     Runtime.getRuntime().addShutdownHook(
         Thread({
             processes.reversed().forEach { it.stop() }
-            viewModel.close()
+            viewModels.close()
             app.close()
         }, "stop-on-exit"),
     )
@@ -92,7 +94,9 @@ fun main() {
         Window(onCloseRequest = ::exitApplication, state = windowState, title = app.hostName) {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 PartyScreen(
-                    viewModel = viewModel,
+                    party = viewModels.party,
+                    evening = viewModels.evening,
+                    players = viewModels.players,
                     microphone = microphone,
                     speaker = speaker,
                     onToggleFullscreen = {
@@ -103,5 +107,14 @@ fun main() {
                 )
             }
         }
+    }
+}
+
+/** שלושת ה-ViewModels של המסך, ביחד — נסגרים ביחד. */
+private class ViewModels(val party: PartyViewModel, val evening: EveningViewModel, val players: PlayersViewModel) {
+    fun close() {
+        party.close()
+        evening.close()
+        players.close()
     }
 }

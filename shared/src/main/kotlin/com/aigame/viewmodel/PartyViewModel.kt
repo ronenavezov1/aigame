@@ -1,14 +1,13 @@
 package com.aigame.viewmodel
 
-import com.aigame.objects.WakeSchedule
 import com.aigame.repository.AppRepository
 import com.aigame.state.EnvironmentState
-import com.aigame.state.HostMemoryState
+import com.aigame.state.Expression
 import com.aigame.state.HostState
 import com.aigame.state.MicrophoneState
 import com.aigame.state.Phase
+import com.aigame.state.Utterance
 import com.aigame.state.VoiceprintState
-import com.aigame.util.clockText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,67 +18,87 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 // ============================================================
-//  ה-ViewModel. בלי מצב משלו:
+//  הפרצוף: מה שהמסך הראשי מציג — הבעה, כתובית, קול, ההודעה
+//  למעלה, והאם אפשר ללחוץ ולדבר. בלי מצב משלו:
 //
 //    onEvent   אירוע מהמסך → פונקציה ברפוזיטורי.
-//    state     ה-states של AppStateManager, מתורגמים ל-UiState.
+//    state     ה-states של AppStateManager, מתורגמים ל-PartyUi.
 //    close     מפסיק לעקוב. Main / MainActivity סוגרים אותו ביציאה.
 //
 //  מחלקה רגילה, בלי ViewModel של lifecycle: ככה היא לא תלויה בפלטפורמה.
 //  ה-scope שלה על Dispatchers.Default — ה-Main שייך לפלטפורמה.
+//  הערב והשחקנים — EveningViewModel ו-PlayersViewModel.
 // ============================================================
+
+data class PartyUi(
+    /** השם של המארח — מ-style-examples.json. */
+    val hostName: String = "",
+    val face: FaceUi = FaceUi(),
+    val subtitle: String? = null,
+    /** מה להקריא עכשיו. null = המארח לא מדבר. */
+    val speech: Utterance? = null,
+    val notice: String? = null,
+    /** אפשר ללחוץ ולדבר. false = הוא חושב או מדבר — אסור להפריע לו. */
+    val canTalk: Boolean = true,
+)
+
+data class FaceUi(
+    val mode: FaceMode = FaceMode.SLEEPING,
+    val expression: Expression = Expression.NEUTRAL,
+)
+
+/** מה הפרצוף עושה. "מקשיב" גובר על השאר — זה מה שמי שמחזיק את הכפתור צריך לראות. */
+enum class FaceMode { SLEEPING, AWAKE, LISTENING, THINKING, SPEAKING }
+
+sealed interface PartyEvent {
+    /** הכפתור נלחץ והמסך התחיל להקליט. */
+    data object TalkPressed : PartyEvent
+
+    /** הכפתור שוחרר. recording = WAV, או null אם הלחיצה הייתה קצרה מדי. */
+    class TalkReleased(val recording: ByteArray?) : PartyEvent
+
+    /** הכפתור נלחץ, אבל אין מיקרופון. */
+    data object MicrophoneUnavailable : PartyEvent
+
+    /** המסך סיים להקריא את speech. */
+    data object SpeechFinished : PartyEvent
+}
 
 class PartyViewModel(
     private val appRepository: AppRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
-
     private val states = appRepository.states
 
-    val state: StateFlow<UiState> =
-        combine(states.hostMemoryState, states.hostState, states.microphoneState, states.environmentState, states.voiceprintState) { memory, host, mic, env, voices ->
-            toUi(memory, host, mic, env, voices, appRepository.hostName, appRepository.defaultWake)
-        }
-            .stateIn(
-                scope,
-                SharingStarted.Eagerly,
-                toUi(
-                    states.hostMemoryState.value,
-                    states.hostState.value,
-                    states.microphoneState.value,
-                    states.environmentState.value,
-                    states.voiceprintState.value,
-                    appRepository.hostName,
-                    appRepository.defaultWake,
-                ),
-            )
+    val state: StateFlow<PartyUi> =
+        combine(states.hostState, states.microphoneState, states.environmentState, states.voiceprintState) { host, mic, env, voices ->
+            toPartyUi(host, mic, env, voices, appRepository.hostName)
+        }.stateIn(
+            scope,
+            SharingStarted.Eagerly,
+            toPartyUi(states.hostState.value, states.microphoneState.value, states.environmentState.value, states.voiceprintState.value, appRepository.hostName),
+        )
 
-    fun onEvent(event: UiEvent) = when (event) {
-        UiEvent.TalkPressed -> appRepository.microphone.startListening()
-        is UiEvent.TalkReleased -> appRepository.microphone.stopListening(event.recording)
-        UiEvent.MicrophoneUnavailable -> appRepository.microphone.microphoneUnavailable()
-        UiEvent.WakeNow -> appRepository.host.wakeNow()
-        is UiEvent.Typed -> appRepository.host.hear(event.text)
-        UiEvent.SpeechFinished -> appRepository.host.speechFinished()
-        is UiEvent.EnrollVoice -> appRepository.voiceprints.startEnrollment(event.name)
-        UiEvent.CancelEnrollment -> appRepository.voiceprints.cancelEnrollment()
-        is UiEvent.SetPresent -> appRepository.memory.setPresent(event.name, event.present)
-        is UiEvent.SetWakeRange -> appRepository.memory.setWakeRange(event.minMinutes, event.maxMinutes)
+    fun onEvent(event: PartyEvent) {
+        when (event) {
+            PartyEvent.TalkPressed -> appRepository.microphone.startListening()
+            is PartyEvent.TalkReleased -> appRepository.microphone.stopListening(event.recording)
+            PartyEvent.MicrophoneUnavailable -> appRepository.microphone.microphoneUnavailable()
+            PartyEvent.SpeechFinished -> appRepository.host.speechFinished()
+        }
     }
 
     fun close() = scope.cancel()
 }
 
 /** טהור: אותו קלט, אותו פלט. */
-internal fun toUi(
-    memory: HostMemoryState,
+internal fun toPartyUi(
     host: HostState,
     mic: MicrophoneState,
     env: EnvironmentState,
     voices: VoiceprintState,
     hostName: String,
-    defaultWake: WakeSchedule,
-): UiState = UiState(
+): PartyUi = PartyUi(
     hostName = hostName,
     face = FaceUi(
         mode = when {
@@ -94,26 +113,14 @@ internal fun toUi(
     subtitle = host.subtitle,
     speech = host.utterance.takeIf { host.phase == Phase.SPEAKING },
     notice = noticeOf(env),
-    players = memory.players.keys.toList(),
-    recent = memory.conversation.takeLast(12).map { "${it.who}: ${it.text}" },
-    nextWake = memory.clock.nextWakeAt?.let { clockText(it) },
-    wakeMinMinutes = (memory.clock.wakeSchedule(defaultWake).minMs / 60_000).toInt(),
-    wakeMaxMinutes = (memory.clock.wakeSchedule(defaultWake).maxMs / 60_000).toInt(),
-    // באיתחול מקליטים רק בכפתורים של הפאנל — רווח ולחיצה על הפרצוף לא יקטעו את ההקראה.
+    // באיתחול מקליטים רק בכפתורים של מסך השחקנים — רווח ולחיצה על הפרצוף לא יקטעו את ההקראה.
     canTalk = voices.enrolling == null && !mic.isUnderstanding && host.phase != Phase.THINKING && host.phase != Phase.SPEAKING,
-    voices = VoicesUi(
-        players = memory.players.values.map { VoiceRow(it.name, enrolled = it.voiceprint != null, present = it.present) },
-        enrolling = voices.enrolling,
-        recording = voices.enrolling != null && mic.isListening,
-        processing = voices.enrolling != null && mic.isUnderstanding,
-        problem = voices.problem,
-    ),
 )
 
 /** מה לא מחובר, בשורה אחת. null = הכל תקין. */
 private fun noticeOf(env: EnvironmentState): String? = listOfNotNull(
     "אין ANTHROPIC_API_KEY".takeUnless { env.isBrainConfigured },
-    "אין זיהוי דיבור — אפשר להקליד בפאנל הפיתוח".takeUnless { env.isSpeechRecognitionConfigured },
+    "אין זיהוי דיבור — אפשר להקליד ב'ערב'".takeUnless { env.isSpeechRecognitionConfigured },
     "אין מיקרופון".takeUnless { env.isMicrophoneAvailable },
     "המיקרופון חזק מדי, הדיבור יוצא מעוות — הנמך את עוצמת הקלט בהגדרות הצליל".takeIf { env.isMicrophoneTooLoud },
     "אין מודל טביעת קול — כולם user".takeUnless { env.isVoiceprintConfigured },

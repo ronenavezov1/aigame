@@ -41,7 +41,7 @@ private const val STAY_AWAKE_MS = 6_000L
 private const val PAIR_PERCENT = 30
 
 private const val MISHEARD = "מה? לא הבנתי."
-private const val NO_EARS = "שמעתי משהו, אבל אין לי עדיין אוזניים לעברית. אפשר להקליד בפאנל הפיתוח."
+private const val NO_EARS = "שמעתי משהו, אבל אין לי עדיין אוזניים לעברית. אפשר להקליד ב'ערב'."
 
 // ============================================================
 //  המארח: מאזין לאירועים (events.hostEvents), מפעיל את המוח, ומיישם

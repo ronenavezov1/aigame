@@ -24,7 +24,9 @@ import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.AppStateManager
 import com.aigame.view.PartyScreen
+import com.aigame.viewmodel.EveningViewModel
 import com.aigame.viewmodel.PartyViewModel
+import com.aigame.viewmodel.PlayersViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,7 +51,9 @@ class MainActivity : ComponentActivity() {
     private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var app: AppRepository
     private lateinit var processes: List<AppProcess>
-    private lateinit var viewModel: PartyViewModel
+    private lateinit var party: PartyViewModel
+    private lateinit var evening: EveningViewModel
+    private lateinit var players: PlayersViewModel
 
     // נרשם כשה-Activity נוצרת — registerForActivityResult חייב לפני onStart.
     private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -60,7 +64,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // סירוב = כמו מחשב בלי מיקרופון: שורה בהודעה, והקלדה בפאנל הפיתוח.
+        // סירוב = כמו מחשב בלי מיקרופון: שורה בהודעה, והקלדה במסך הערב.
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -81,13 +85,17 @@ class MainActivity : ComponentActivity() {
         processes.forEach { it.start() }
         log.info("{} מוכן", app.hostName)
 
-        viewModel = PartyViewModel(app)
+        party = PartyViewModel(app)
+        evening = EveningViewModel(app)
+        players = PlayersViewModel(app)
         val microphone = AndroidMicrophone(this)
         val speaker = AndroidSpeaker()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 PartyScreen(
-                    viewModel = viewModel,
+                    party = party,
+                    evening = evening,
+                    players = players,
                     microphone = microphone,
                     speaker = speaker,
                     onToggleFullscreen = {}, // כבר במסך מלא
@@ -103,10 +111,12 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) hideSystemBars()
     }
 
-    /** קודם התהליכים, אחר כך ה-ViewModel, ובסוף הרפוזיטורים. כל שינוי בזיכרון כבר נכתב לקובץ. */
+    /** קודם התהליכים, אחר כך ה-ViewModels, ובסוף הרפוזיטורים. כל שינוי בזיכרון כבר נכתב לקובץ. */
     override fun onDestroy() {
         processes.reversed().forEach { it.stop() }
-        viewModel.close()
+        party.close()
+        evening.close()
+        players.close()
         app.close()
         processScope.cancel()
         super.onDestroy()
