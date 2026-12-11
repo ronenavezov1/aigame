@@ -19,6 +19,11 @@ class ExamplesStorageTest {
     }
 
     @Test
+    fun `the host's name comes from style-examples json`() {
+        assertEquals("ג'ימיקלוד", ExamplesStorage.load().style.name)
+    }
+
+    @Test
     fun `for whom - a number or words`() {
         assertEquals("לשחקן אחד", TaskExample("x", "1").forWhom)
         assertEquals("ל-3 שחקנים", TaskExample("x", "3").forWhom)

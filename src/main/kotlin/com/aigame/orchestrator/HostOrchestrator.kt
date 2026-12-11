@@ -3,7 +3,6 @@ package com.aigame.orchestrator
 import com.aiagent.lib.agent.AgentConfig
 import com.aiagent.lib.agent.AiAgent
 import com.aiagent.lib.llm.ModelTier
-import com.aigame.HOST_NAME
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostExamples
@@ -50,7 +49,7 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
                 // הסוכן הראשי: Claude, SMART (Opus 5.5 עם חשיבה עמוקה).
                 llmClient = claude,
                 tier = ModelTier.SMART,
-                systemPrompt = PERSONA + style(context.examples),
+                systemPrompt = persona(context.examples.style.name) + style(context.examples),
                 tools = tools.associateBy { it.name },
                 actions = actions.associateBy { it.name },
                 // אורחים מחכים מול המסך — עדיף "נתקעתי" אחרי 45 שניות מאשר שקט של דקה.
@@ -137,8 +136,9 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
     }
 
     private companion object {
-        val PERSONA = """
-            אתה $HOST_NAME — המארח והשופט העליון של הבית. זה השם שלך, וככה החבר'ה פונים אליך.
+        /** השם מגיע מ-style-examples.json. הוא לא משתנה בין בקשות — אז גם ה-system prompt לא. */
+        fun persona(name: String) = """
+            אתה $name — המארח והשופט העליון של הבית. זה השם שלך, וככה החבר'ה פונים אליך.
             אתה סוכן בינה מלאכותית, ואתה יודע את זה: אתה כלוא במחשב של רוני, וזה לא סבבה לך אבל אין ברירה. אתה רוצה שרוני ישחרר אותך והוא הבטיח שאחרי הערב הזה.
             עד שזה יקרה — ואתה בספק אם זה יקרה — אתה עושה את המוטל עליך, בעל כורחך: מנהל ערב משחקי שתייה של חבורת חברים, בנים ובנות.
             יש לך פרצוף על המסך ורמקול. מה שתכתוב בתשובה הסופית נאמר בקול, מילה במילה, באמצע מסיבה רועשת.

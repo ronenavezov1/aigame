@@ -29,7 +29,9 @@ class PartyViewModel(private val appRepository: AppRepository) : ViewModel() {
     private val states = appRepository.states
 
     val state: StateFlow<UiState> =
-        combine(states.hostMemoryState, states.hostState, states.microphoneState, states.environmentState, states.voiceprintState, ::toUi)
+        combine(states.hostMemoryState, states.hostState, states.microphoneState, states.environmentState, states.voiceprintState) { memory, host, mic, env, voices ->
+            toUi(memory, host, mic, env, voices, appRepository.hostName)
+        }
             .stateIn(
                 viewModelScope,
                 SharingStarted.Eagerly,
@@ -39,6 +41,7 @@ class PartyViewModel(private val appRepository: AppRepository) : ViewModel() {
                     states.microphoneState.value,
                     states.environmentState.value,
                     states.voiceprintState.value,
+                    appRepository.hostName,
                 ),
             )
 
@@ -64,7 +67,9 @@ internal fun toUi(
     mic: MicrophoneState,
     env: EnvironmentState,
     voices: VoiceprintState,
+    hostName: String,
 ): UiState = UiState(
+    hostName = hostName,
     face = FaceUi(
         mode = when {
             mic.isListening -> FaceMode.LISTENING

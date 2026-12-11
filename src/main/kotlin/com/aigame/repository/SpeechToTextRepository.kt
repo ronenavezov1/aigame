@@ -1,6 +1,5 @@
 package com.aigame.repository
 
-import com.aigame.HOST_NAME
 import com.aigame.speech.SpeechToText
 import com.aigame.state.AppStates
 import kotlinx.coroutines.CancellationException
@@ -18,6 +17,7 @@ private val log = LoggerFactory.getLogger("SpeechToTextRepository")
 class SpeechToTextRepository(
     private val states: AppStates,
     private val stt: SpeechToText,
+    private val hostName: String,
 ) {
     val isConfigured: Boolean get() = stt.isConfigured
 
@@ -26,7 +26,7 @@ class SpeechToTextRepository(
         if (!stt.isConfigured) return null
         return try {
             // שמות — של השחקנים ושלו — הם מה שזיהוי דיבור הכי טועה בו, ובדיוק אותם המארח צריך.
-            stt.transcribe(wav, hints = states.hostMemoryState.value.present.map { it.name } + HOST_NAME)
+            stt.transcribe(wav, hints = states.hostMemoryState.value.present.map { it.name } + hostName)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

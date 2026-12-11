@@ -61,7 +61,7 @@ fun main() {
         WakeUpProcess(processScope, stateManager, app.memory, schedule),
     )
     processes.forEach { it.start() }
-    log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", HOST_NAME, schedule.minMs / 60_000, schedule.maxMs / 60_000)
+    log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", app.hostName, schedule.minMs / 60_000, schedule.maxMs / 60_000)
 
     val microphone = JavaSoundMicrophone()
     val speaker = JavaSoundSpeaker()
@@ -79,7 +79,7 @@ fun main() {
     application {
         val windowState = rememberWindowState(placement = WindowPlacement.Maximized)
 
-        Window(onCloseRequest = ::exitApplication, state = windowState, title = HOST_NAME) {
+        Window(onCloseRequest = ::exitApplication, state = windowState, title = app.hostName) {
             val viewModel = viewModel { PartyViewModel(app) }
 
             MaterialTheme(colorScheme = darkColorScheme()) {

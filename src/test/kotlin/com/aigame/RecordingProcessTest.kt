@@ -43,7 +43,7 @@ class RecordingProcessTest {
     /** המיקרופון, והתהליך שמעבד את ההקלטות שלו — כבר רץ. */
     private fun TestScope.microphone(stt: SpeechToText = NoSpeechToText, dataDir: Path = dir): MicrophoneRepository {
         val microphone = MicrophoneRepository(appStateManager, dataDir)
-        RecordingProcess(backgroundScope, appStateManager, microphone, SpeechToTextRepository(appStateManager, stt), voices).start()
+        RecordingProcess(backgroundScope, appStateManager, microphone, SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון"), voices).start()
         return microphone
     }
 

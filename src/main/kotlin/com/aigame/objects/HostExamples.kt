@@ -21,9 +21,14 @@ data class TaskExample(
         get() = players.trim().toIntOrNull()?.let { if (it == 1) "לשחקן אחד" else "ל-$it שחקנים" } ?: players.trim()
 }
 
-// איך הוא נשמע — style-examples.json.
+// מה השם שלו ואיך הוא נשמע — style-examples.json.
 @Serializable
 data class StyleExamples(
+    // איך הוא קורא לעצמו, ואיך החבר'ה פונים אליו. רק כאן — בכל מקום אחר הוא נקרא מכאן.
+    @SerialName("שם") val name: String = DEFAULT_HOST_NAME,
     @SerialName("משפטים") val lines: List<String> = emptyList(),
     @SerialName("סלנג") val slang: List<String> = emptyList(),
 )
+
+/** אם בקובץ אין שם (או שהוא חסר או שבור) — ככה קוראים לו. */
+const val DEFAULT_HOST_NAME = "המארח"

@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 class PartyViewModelTest {
 
     private fun ui(host: HostState = HostState(), mic: MicrophoneState = MicrophoneState(), env: EnvironmentState = EnvironmentState()) =
-        toUi(HostMemoryState(), host, mic, env, VoiceprintState())
+        toUi(HostMemoryState(), host, mic, env, VoiceprintState(), "בדיקון")
 
     @Test
     fun `listening wins over whatever the host is doing`() {
@@ -49,14 +49,14 @@ class PartyViewModelTest {
 
     @Test
     fun `during voice setup the talk button is locked - a stray press cannot cut the recording`() {
-        val ui = toUi(HostMemoryState(), HostState(), MicrophoneState(), EnvironmentState(), VoiceprintState(enrolling = "רוני"))
+        val ui = toUi(HostMemoryState(), HostState(), MicrophoneState(), EnvironmentState(), VoiceprintState(enrolling = "רוני"), "בדיקון")
         assertFalse(ui.canTalk)
     }
 
     @Test
     fun `during setup the panel knows if it is recording or processing`() {
         val enrolling = VoiceprintState(enrolling = "רוני")
-        fun voices(mic: MicrophoneState) = toUi(HostMemoryState(), HostState(), mic, EnvironmentState(), enrolling).voices
+        fun voices(mic: MicrophoneState) = toUi(HostMemoryState(), HostState(), mic, EnvironmentState(), enrolling, "בדיקון").voices
 
         assertTrue(voices(MicrophoneState(isListening = true)).recording)
         assertTrue(voices(MicrophoneState(isUnderstanding = true)).processing)

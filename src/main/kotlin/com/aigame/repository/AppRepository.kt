@@ -11,6 +11,7 @@ import com.aigame.speech.SherpaSpeakerRecognizer
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.AppStateManager
 import com.aigame.state.AppStates
+import com.aigame.storage.ExamplesStorage
 import com.aigame.storage.MemoryStorage
 import com.aigame.storage.VoiceprintStorage
 import org.slf4j.LoggerFactory
@@ -48,19 +49,23 @@ class AppRepository(appStateManager: AppStateManager) : AutoCloseable {
 
     val memory = MemoryRepository(appStateManager, MemoryStorage(dataDir)).also { it.load() }
 
+    // מה שכתבת לסוכן ב-resources: השם שלו, הסגנון, ומשימות לדוגמה. השם הולך גם למסך ולזיהוי הדיבור.
+    private val examples = ExamplesStorage.load()
+    val hostName: String = examples.style.name
+
     // שירותי הדיבור. מפתח אחד של Gemini = קול ושמיעה. בלעדיו: כתובית והקלדה.
     private val gemini = Env.get("GOOGLE_API_KEY")?.let(::GeminiApi)
         .also { if (it == null) log.warn("אין GOOGLE_API_KEY — בלי קול ובלי שמיעה") }
     private val stt = gemini?.let { GeminiSpeechToText(it, model = Env.get("GOOGLE_STT_MODEL", "gemini-3.8-flash")) }
         ?: NoSpeechToText
-    val speech = SpeechToTextRepository(appStateManager, stt)
+    val speech = SpeechToTextRepository(appStateManager, stt, hostName)
     private val tts = gemini?.let(::GeminiTextToSpeech) ?: NoTextToSpeech
 
     // טביעת קול: מודל מקומי. בלעדיו — כל מי שמדבר הוא "user".
     private val recognizer = speakerRecognizer(Path.of(Env.get("VOICEPRINT_MODEL", "models/wespeaker_en_voxceleb_resnet34_LM.onnx")))
     val voiceprints = VoiceprintRepository(appStateManager, recognizer, VoiceprintStorage(dataDir)).also { it.load() }
 
-    val agent = AgentRepository(appStateManager)
+    val agent = AgentRepository(appStateManager, examples = examples)
 
     init {
         appStateManager.updateEnvironment {

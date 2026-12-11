@@ -199,6 +199,7 @@ fun PartyScreen(
             // באמצע איתחול הפאנל נשאר פתוח — שם הטקסט להקראה.
             if (voicesOpen || state.voices.enrolling != null) {
                 VoicePanel(
+                    hostName = state.hostName,
                     voices = state.voices,
                     micLevel = micLevel,
                     onEvent = onEvent,

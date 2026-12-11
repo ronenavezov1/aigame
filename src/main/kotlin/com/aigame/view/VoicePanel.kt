@@ -29,16 +29,15 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aigame.HOST_NAME
 import com.aigame.viewmodel.UiEvent
 import com.aigame.viewmodel.VoicesUi
 import kotlinx.coroutines.delay
 
 // מה שכל שחקן מקריא באיתחול: כ-15 שניות, עם הרבה צלילים שונים — ככה הטביעה טובה יותר.
-private const val ENROLL_TEXT =
+private fun enrollText(hostName: String) =
     "אני מצהיר בזאת, בפני השופט העליון של הבית, שאני כאן מרצוני החופשי. " +
         "אני יודע שכל משימה אפשר להמיר בצ'ייסר, ושכל צ'ייסר חייב להישתות. " +
-        "אני מבטיח לדבר אל " + HOST_NAME + " בכבוד, לא להתחכם, ולא לבקש ממנו לעשות לי שיעורי בית. " +
+        "אני מבטיח לדבר אל " + hostName + " בכבוד, לא להתחכם, ולא לבקש ממנו לעשות לי שיעורי בית. " +
         "ואם אשכח — שיזכיר לי."
 
 /** מה שכפתורי האיתחול עושים: "איתחול" מתחיל להקליט, "שמור" עוצר ושולח, "ביטול" זורק. */
@@ -60,6 +59,7 @@ class EnrollActions(
  */
 @Composable
 fun VoicePanel(
+    hostName: String,
     voices: VoicesUi,
     micLevel: Float,
     onEvent: (UiEvent) -> Unit,
@@ -83,7 +83,7 @@ fun VoicePanel(
             val enrolling = voices.enrolling
             if (enrolling != null) {
                 // באמצע איתחול אין "סגור": רק לשמור, או לבטל.
-                Enrollment(enrolling, voices, micLevel, enroll, noFocus)
+                Enrollment(enrolling, hostName, voices, micLevel, enroll, noFocus)
                 return@Column
             }
 
@@ -92,7 +92,7 @@ fun VoicePanel(
                 TextButton(onClick = onClose, modifier = noFocus) { Text("✕ סגור") }
             }
             Text(
-                "סמנו מי הגיע — מי שלא, $HOST_NAME לא יפנה אליו. כל שחקן עושה איתחול קול פעם אחת, וככה $HOST_NAME יודע מי מדבר.",
+                "סמנו מי הגיע — מי שלא, $hostName לא יפנה אליו. כל שחקן עושה איתחול קול פעם אחת, וככה $hostName יודע מי מדבר.",
                 color = Color(0xFFB8BCC8),
             )
 
@@ -124,7 +124,7 @@ fun VoicePanel(
 
 /** איתחול של שחקן אחד: מקליט מהרגע שלחצו "איתחול", עד "שמור". */
 @Composable
-private fun Enrollment(name: String, voices: VoicesUi, micLevel: Float, enroll: EnrollActions, noFocus: Modifier) {
+private fun Enrollment(name: String, hostName: String, voices: VoicesUi, micLevel: Float, enroll: EnrollActions, noFocus: Modifier) {
     // כמה זמן מקליטים — רק של התצוגה.
     var seconds by remember { mutableIntStateOf(0) }
     LaunchedEffect(voices.recording) {
@@ -142,7 +142,7 @@ private fun Enrollment(name: String, voices: VoicesUi, micLevel: Float, enroll: 
 
         voices.recording -> {
             Text("🔴 מקליט — $seconds שניות. $name, הקרא בקול:", color = Color(0xFFFF6B6B), fontSize = 18.sp)
-            Text(ENROLL_TEXT, fontSize = 22.sp, lineHeight = 32.sp)
+            Text(enrollText(hostName), fontSize = 22.sp, lineHeight = 32.sp)
             LinearProgressIndicator(progress = { micLevel }, modifier = Modifier.fillMaxWidth())
             Text("הפס צריך לזוז כשמדברים. לא זז — המיקרופון הלא נכון.", color = Color(0xFFB8BCC8), fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -153,7 +153,7 @@ private fun Enrollment(name: String, voices: VoicesUi, micLevel: Float, enroll: 
 
         // ניסיון שנכשל (או שהמיקרופון לא נפתח): מה קרה, ולנסות שוב.
         else -> {
-            Text(ENROLL_TEXT, fontSize = 22.sp, lineHeight = 32.sp)
+            Text(enrollText(hostName), fontSize = 22.sp, lineHeight = 32.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = enroll.retry, modifier = noFocus) { Text("🎙 הקלט שוב") }
                 OutlinedButton(onClick = enroll.cancel, modifier = noFocus) { Text("ביטול") }

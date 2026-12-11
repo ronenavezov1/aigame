@@ -11,6 +11,8 @@ import com.aigame.state.Utterance
 // ============================================================
 
 data class UiState(
+    /** השם של המארח — מ-style-examples.json. */
+    val hostName: String = "",
     val face: FaceUi = FaceUi(),
     val subtitle: String? = null,
     /** מה להקריא עכשיו. null = המארח לא מדבר. */
