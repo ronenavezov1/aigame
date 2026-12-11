@@ -26,59 +26,77 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew run
 
 ## הארכיטקטורה
 
+הכללים — מי רשאי לקרוא למי, ומה מותר בכל שכבה — ב-[CLAUDE.md](CLAUDE.md).
+
 ```
- view/                      viewmodel/                 repository/                     orchestrator/
-┌──────────────┐ UiEvent   ┌───────────────┐ פונקציות  ┌───────────────────┐ היסטוריה+קלט ┌──────────────────┐
-│ PartyScreen  │─────────▶ │ PartyViewModel│─────────▶ │ MicrophoneRepo    │              │ HostOrchestrator │
-│ FaceView     │           │               │           │ HostRepo ─────────┼─────────────▶│ (בלי זיכרון)     │
-│ SpeechPlayer │ ◀──────── │   UiState     │           │ WakeUp · Voice    │◀─────────────┤                  │
-└──────────────┘           └───────▲───────┘           └─────────┬─────────┘  HostOutput  └──────────────────┘
-  תמונה · טקסט · קול               │ מאזין                       │ updateX / addHostEvent
-                           ┌───────┴─────────────────────────────▼─────────────────────────┐
-                           │ AppStateManager — מקור האמת היחיד                              │
-                           │  partyState · hostState · microphoneState ·                   │
-                           │  environmentState · hostEventFlow                             │
-                           └───────────────────────────────────────────────────────────────┘
+ view/                   viewmodel/                repository/ (passive)          process/ (background)
+┌──────────────┐ UiEvent ┌────────────────┐ calls  ┌──────────────────────┐ calls ┌──────────────────┐
+│ PartyScreen  │───────▶ │ PartyViewModel │──────▶ │ Microphone · Host    │◀──────│ HostProcess      │
+│ FaceView     │         │                │        │ Memory · Voiceprint  │       │ RecordingProcess │
+│ SpeechPlayer │ ◀────── │ UiState        │        │ Agent · Voice · ...  │       │ WakeUpProcess    │
+└──────────────┘         └───────▲────────┘        └──────────┬───────────┘       └────┬─────────▲───┘
+                                 │ AppStates (read)           │ updateX / addX         │ updateX │ listen
+                         ┌───────┴────────────────────────────▼────────────────────────▼─────────┴────────┐
+                         │ AppStateManager — the single source of truth                                   │
+                         │   states: hostMemory · host · microphone · voiceprint · environment            │
+                         │   events: hostEvents · recordings                                              │
+                         └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **`state/`** — רק קבצים שנגמרים ב-`State`, ומעליהם `AppStateManager`. כל state הוא
-  `StateFlow` לקריאה עם `updateX { it.copy(...) }` לשינוי. אירועים (מה שנשמע, התעוררות)
-  עוברים ב-`hostEventFlow`.
-- **`orchestrator/`** — `HostOrchestrator`, המנצח. בלי זיכרון: מקבל היסטוריה וקלט, מחזיר
-  `HostOutput` (מה לומר, איזו הבעה, מי נרשם). לא נוגע בשום מצב.
-- **`repository/`** — חסרי מצב, כל אחד עם תפקיד אחד. מפעילים את המכשירים ואת המנצח,
-  ומיישמים את מה שחזר על ה-states.
-- **`viewmodel/`** — מאזין ל-states ומתרגם ל-`UiState`. אירוע מהמסך הופך לפונקציה ברפוזיטורי.
-- **`view/`** — מאזין ל-`UiState` ומציג: הפרצוף, הכתובית, והקול. כשסיים להקריא —
-  `SpeechFinished`, והמארח עובר לאירוע הבא.
+- **`state/`** — `AppStateManager`, מקור האמת היחיד. לכל state יש `StateFlow` לקריאה ו-`updateX { it.copy(...) }`
+  לשינוי. האירועים (`AppEvents`) הם `SharedFlow` — אירוע שעבר נעלם. החוצה יוצא רק הצד לקריאה, `AppStates`.
+- **`repository/`** — פסיביים: עושים משהו רק כשקוראים להם. בלי scope, בלי לולאות, ולא קוראים זה לזה.
+- **`process/`** — חיים בלי מסך: `start()` / `stop()`. מאזינים ל-states ולאירועים, קוראים לרפוזיטורים,
+  ומחברים ביניהם. `Main` מפעיל אותם לפני שהחלון נפתח, ועוצר אותם ביציאה.
+- **`orchestrator/`** — `HostOrchestrator`, המנצח. בלי זיכרון: כל מה שיש לו מגיע ב-context, והוא מחזיר
+  `HostOutput` (מה לומר, איזו הבעה, באיזה קול).
+- **`viewmodel/`** — מאזין ל-`AppStates` ומתרגם ל-`UiState`. אירוע מהמסך הופך לפונקציה ברפוזיטורי.
+- **`view/`** — מאזין ל-`UiState` ומציג: הפרצוף, הכתובית, והקול. כשסיים להקריא — `SpeechFinished`.
 
-| Repository | התפקיד | מעדכן |
+| Repository | התפקיד |
+|---|---|
+| `MicrophoneRepository` | הכפתור: מקשיב, ובשחרור שולח את ההקלטה (`recordings`) |
+| `SpeechToTextRepository` | הקלטה → טקסט |
+| `VoiceprintRepository` | טביעות קול: איתחול, וזיהוי מי מדבר |
+| `HostRepository` | הפקודות למארח: `hear`, `wakeNow`, `speechFinished` |
+| `MemoryRepository` | הזיכרון: שחקנים, משימות, שיחה ושעון — ל-state, ומיד לקובץ |
+| `AgentRepository` | המוח: מפעיל את המנצח, ובכישלון מחזיר משפט קבוע |
+| `VoiceRepository` | ממיר משפט לאודיו, בקול ובטון שהמנצח בחר |
+| `FillerRepository` | משפטי המתנה ו"לא הבנתי", מוקלטים מראש |
+
+| Process | מאזין ל- | מה הוא עושה |
 |---|---|---|
-| `MicrophoneRepository` | הכפתור: מקליט, מזהה דיבור, שולח `Heard` / `Misheard` | `MicrophoneState` |
-| `HostRepository` | אירוע → מגריל שחקנים → `HostOrchestrator` → מיישם את הפלט. ער / ישן | `HostState`, `PartyState` |
-| `AgentRepository` | המוח: מפעיל את המנצח, ובכישלון מחזיר משפט קבוע | `EnvironmentState` (שגיאה) |
-| `VoiceRepository` | ממיר משפט לאודיו, בקול ובטון שהמנצח בחר | — |
-| `WakeUpRepository` | השעון המעורר: התעוררות בזמן אקראי | `PartyState` (המועד הבא) |
+| `HostProcess` | `hostEvents`, הכפתור | אירוע → מגריל שחקנים → המוח → קול וכתובית. ער / ישן. מקליט את משפטי ההמתנה |
+| `RecordingProcess` | `recordings` | מי אמר ומה → `Heard` / `Misheard`. באמצע איתחול — טביעת קול |
+| `WakeUpProcess` | השעון | שולח `WakeUp` בזמן אקראי, כל 5–10 דקות |
 
 | State | מה הוא מחזיק | נשמר לדיסק |
 |---|---|---|
-| `PartyState` | שחקנים, יומן הערב, ההתעוררות הבאה | כן |
+| `HostMemoryState` | שחקנים, השיחה של רבע השעה האחרונה, השעון של המסיבה | שחקנים ושעון — כן |
 | `HostState` | ישן / ער / חושב / מדבר, הבעה, כתובית | לא |
-| `MicrophoneState` | מקשיב עכשיו? עוצמה | לא |
+| `MicrophoneState` | מקשיב עכשיו? ההקלטה בעיבוד? | לא |
+| `VoiceprintState` | טביעות הקול, ומי באמצע איתחול | טביעות — כן |
 | `EnvironmentState` | מה מחובר: מוח, שמיעה, מיקרופון. שגיאה אחרונה | לא |
 
 ## שמירה בין הפעלות
 
-`PartyStorage` נטען בעלייה, ומאזין ל-`partyState`: כל שינוי נכתב ל-`data/party.json`.
-הכתיבה אטומית: קובץ זמני, `force` לדיסק, ואז החלפה בשם. אחרי נפילת חשמל נשאר או המצב
+`MemoryRepository` ו-`VoiceprintRepository` כותבים לקובץ מיד אחרי כל שינוי, ובהדלקה טוענים ממנו:
+
+| קובץ | מה יש בו |
+|---|---|
+| `data/players.json` | השחקנים: רקע, אופי, משימות, יכולות |
+| `data/party.json` | השעון: ההתעוררות הבאה, כמה פעמים הוא קם |
+| `data/voices.json` | טביעות הקול |
+
+הכתיבה אטומית (`FileStore`): קובץ זמני, `force` לדיסק, ואז החלפה בשם. אחרי נפילת חשמל נשאר או המצב
 הקודם או החדש, אף פעם לא חצי קובץ.
 
-המנצח לא זוכר כלום בין תורות: בכל אירוע `HostRepository` מעביר לו את השחקנים ואת סוף
-היומן מ-`PartyState`. לכן הפעלה מחדש שקופה לו לגמרי.
+המנצח לא זוכר כלום בין תורות: בכל אירוע `HostProcess` מעביר לו את השחקנים ואת סוף השיחה
+מ-`HostMemoryState`. לכן הפעלה מחדש שקופה לו לגמרי.
 
-מה שלא נשמר, ובכוונה: הפרצוף, המיקרופון והכתובית — אין טעם להתעורר באמצע משפט שנקטע.
+מה שלא נשמר, ובכוונה: הפרצוף, המיקרופון, הכתובית והשיחה עצמה — אין טעם להתעורר באמצע משפט שנקטע.
 
-מסיבה חדשה = למחוק את `data/party.json`.
+שעון חדש למסיבה חדשה: למחוק את `data/party.json`. כדי שהמארח ישכח גם את השחקנים — גם את `data/players.json`.
 
 ## קול ושמיעה — Gemini
 
@@ -138,16 +156,19 @@ SNAPSHOTS_DIR=/tmp/faces JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew test --t
 
 ```
 src/main/kotlin/com/aigame/
-  Main.kt                         החלון. מכיר רק את AppRepository ואת המסך
-  view/                           PartyScreen · FaceView · SpeechPlayer · DevPanel
-  viewmodel/                      PartyViewModel · UiState
-  repository/                     AppRepository (שורש) · Host · Microphone · Agent · Voice · WakeUp
-  orchestrator/                   HostOrchestrator (הפרומפט) · HostTurn (היסטוריה, קלט, פלט) · actions/
-  state/                          AppStateManager · Party · Host · Microphone · Voice · Environment (State)
-  storage/                        PartyStorage · FileStore
-  objects/                        Player · LogEntry · HostEvent
-  view/devices/                   Microphone · Speaker — מה שבצד של המשתמש
-  speech/                         SpeechToText · TextToSpeech · Google — קול ↔ טקסט. שירות, לא סוכן
+  Main.kt          בונה את מקור האמת, את AppRepository ואת התהליכים, ופותח את החלון
+  view/            PartyScreen · FaceView · SpeechPlayer · DevPanel · VoicePanel
+  view/devices/    Microphone · Speaker — מה שבצד של המשתמש
+  viewmodel/       PartyViewModel · UiState
+  repository/      AppRepository (מה שה-ViewModel מחזיק) · Microphone · SpeechToText · Voiceprint
+                   · Host · Memory · Agent · Voice · Filler
+  process/         AppProcess (start / stop) · HostProcess · RecordingProcess · WakeUpProcess
+  state/           AppStates (קריאה) · AppStateManager (כתיבה) · AppEvents
+                   · HostMemory · Host · Microphone · Voiceprint · Environment (State)
+  storage/         MemoryStorage · VoiceprintStorage · ExamplesStorage · FileStore
+  orchestrator/    HostOrchestrator · HostTurn · HostActions · ProfilerAgent · TaskInventorAgent · Llms
+  objects/         Player · ConversationLine · HostEvent · Task · Ability · PartyClock · Voiceprint
+  speech/          SpeechToText · TextToSpeech · Gemini · SpeakerRecognizer — קול ↔ טקסט. שירות, לא סוכן
 ```
 
 `AiAgent`, `LlmClient` ושאר מסגרת הסוכן — ב-[aiagent-lib](../aiagent-lib).
