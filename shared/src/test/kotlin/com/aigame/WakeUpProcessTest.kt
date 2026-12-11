@@ -4,6 +4,7 @@ import com.aigame.objects.HostEvent
 import com.aigame.objects.PartyClock
 import com.aigame.objects.WakeSchedule
 import com.aigame.process.WakeUpProcess
+import com.aigame.repository.HostRepository
 import com.aigame.repository.MemoryRepository
 import com.aigame.state.AppStateManager
 import com.aigame.state.Phase
@@ -31,7 +32,7 @@ class WakeUpProcessTest {
         val rang = mutableListOf<HostEvent>()
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { appStateManager.events.hostEvents.collect { rang += it } }
         memory = MemoryRepository(appStateManager, store)
-        clock = WakeUpProcess(backgroundScope, appStateManager, memory, WakeSchedule(minMs = 60_000, maxMs = 60_000))
+        clock = WakeUpProcess(backgroundScope, appStateManager, HostRepository(appStateManager), memory, WakeSchedule(minMs = 60_000, maxMs = 60_000))
         clock.start()
         runCurrent()
         return rang

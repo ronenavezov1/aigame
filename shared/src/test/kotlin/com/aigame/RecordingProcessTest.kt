@@ -3,6 +3,7 @@ package com.aigame
 import com.aigame.objects.HostEvent
 import com.aigame.objects.Player
 import com.aigame.process.RecordingProcess
+import com.aigame.repository.HostRepository
 import com.aigame.repository.MicrophoneRepository
 import com.aigame.repository.SpeechToTextRepository
 import com.aigame.repository.VoiceprintRepository
@@ -41,7 +42,7 @@ class RecordingProcessTest {
     /** המיקרופון, והתהליך שמעבד את ההקלטות שלו — כבר רץ. */
     private fun TestScope.microphone(stt: SpeechToText = NoSpeechToText, files: DataFiles = this@RecordingProcessTest.files): MicrophoneRepository {
         val microphone = MicrophoneRepository(appStateManager, files)
-        RecordingProcess(backgroundScope, appStateManager, microphone, SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון"), voices).start()
+        RecordingProcess(backgroundScope, appStateManager, HostRepository(appStateManager), microphone, SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון"), voices).start()
         return microphone
     }
 

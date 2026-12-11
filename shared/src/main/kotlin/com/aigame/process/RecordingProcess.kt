@@ -1,11 +1,11 @@
 package com.aigame.process
 
 import com.aigame.audio.pcmSamples
-import com.aigame.objects.HostEvent
+import com.aigame.repository.HostRepository
 import com.aigame.repository.MicrophoneRepository
 import com.aigame.repository.SpeechToTextRepository
 import com.aigame.repository.VoiceprintRepository
-import com.aigame.state.AppStateManager
+import com.aigame.state.AppStates
 import com.aigame.util.fixed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +27,8 @@ private val log = LoggerFactory.getLogger("RecordingProcess")
 
 class RecordingProcess(
     scope: CoroutineScope,
-    private val stateManager: AppStateManager,
+    private val states: AppStates,
+    private val host: HostRepository,
     private val microphone: MicrophoneRepository,
     private val speech: SpeechToTextRepository,
     private val voiceprints: VoiceprintRepository,
@@ -36,7 +37,7 @@ class RecordingProcess(
     override fun CoroutineScope.onStart() {
         // UNDISPATCHED: נרשם להקלטות כבר עכשיו, כדי שהראשונה לא תפוספס.
         launch(start = CoroutineStart.UNDISPATCHED) {
-            stateManager.events.recordings.collect { wav -> handle(wav) }
+            states.events.recordings.collect { wav -> handle(wav) }
         }
     }
 
@@ -54,12 +55,12 @@ class RecordingProcess(
 
     private suspend fun understand(wav: ByteArray) {
         microphone.inspect(wav)
-        if (stateManager.voiceprintState.value.enrolling != null) return voiceprints.enroll(wav)
+        if (states.voiceprintState.value.enrolling != null) return voiceprints.enroll(wav)
 
         val speaker = voiceprints.identify(wav)
         val text = speech.transcribe(wav)
         log.info("הקלטה: {} · שמעתי: {}", describe(wav), text?.ifBlank { null } ?: "כלום")
-        stateManager.events.addHostEvent(if (text.isNullOrBlank()) HostEvent.Misheard else HostEvent.Heard(text.trim(), speaker))
+        host.heardRecording(text, speaker)
     }
 }
 

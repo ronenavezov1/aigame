@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 //  אירוע שעבר נעלם. מי שרוצה אותו צריך להאזין לפני שהוא נשלח.
 //
 //    AppEventFlows   לקריאה — האזנה בלבד. זה מה שיוצא החוצה.
-//    AppEvents       לכתיבה — addX. רק לרפוזיטורים ולתהליכים.
+//    AppEvents       לכתיבה — addX. רק לרפוזיטורים.
 // ============================================================
 
 interface AppEventFlows {

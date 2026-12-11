@@ -38,7 +38,7 @@
 |---|---|---|
 | ViewModel | `AppRepository` והרפוזיטורים שהוא חושף, `AppStates` (קריאה) | תהליכים, `AppStateManager` (כתיבה) |
 | Repository | `AppStateManager`, ה-interfaces של `brain/`, `storage/`, `speech/` | רפוזיטורי אחר, תהליך |
-| Process | רפוזיטורים, `AppStateManager` | תהליך אחר |
+| Process | רפוזיטורים, `AppStates` (קריאה) | תהליך אחר, `AppStateManager` (כתיבה) |
 
 ## `shared` ואפליקציות
 
@@ -62,7 +62,8 @@
 - מחזיק states (`StateFlow`) ומחלקה נפרדת של אירועים (`SharedFlow`). אירוע חי בזיכרון — גם הוא סוג של מצב.
 - שני צדדים:
   - **קריאה** — `AppStates` (interface) ו-`AppEventFlows`: רק flows. זה מה שיוצא החוצה.
-  - **כתיבה** — `AppStateManager` ו-`AppEvents`: פונקציות `updateX` / `addX`. רק רפוזיטורים ותהליכים.
+  - **כתיבה** — `AppStateManager` ו-`AppEvents`: פונקציות `updateX` / `addX`. **רק רפוזיטורים** — גם states וגם
+    אירועים. לכל state ולכל אירוע יש מקום אחד שמשנה אותו: פונקציה עם שם ברפוזיטורי.
 - כל flow: ה-Mutable פרטי, החוצה יוצא רק `StateFlow` / `SharedFlow`, ושינוי רק דרך פונקציה אחת עם שם.
 - מ-state אפשר לקחת צילום (`.value`) או להאזין (`collect`). מאירוע — רק להאזין: אירוע שעבר נעלם.
 - לכל אירוע מחליטים במפורש מה קורה כשהבאפר מלא, וכותבים בהערה למה. `DROP_OLDEST` זורק בשקט —
@@ -81,7 +82,8 @@
 - משהו שחי בלי מסך. בתיקייה `process/`, והשם נגמר ב-`Process`.
 - `start()` / `stop()`. כל עבודה ברקע רצה בתהליך.
 - כל לולאה בתהליך עומדת בפני עצמה: לולאה שנופלת נרשמת ביומן, והאחרות ממשיכות (`AppProcess` דואג לזה).
-- מאזין ל-states ולאירועים, קורא לרפוזיטורים, וכותב ל-`AppStateManager`.
+- מאזין ל-states ולאירועים, מחליט, וקורא לרפוזיטורים. **לא כותב בעצמו** — מקבל רק את `AppStates`
+  (צד הקריאה), והקומפיילר אוכף: אין לו `updateX` ואין לו `addX`. שינוי — דרך פונקציה ברפוזיטורי.
 - רק תהליך מחבר בין רפוזיטורים.
 - לא קורא לתהליך אחר. תהליכים מדברים רק דרך states ואירועים.
 
@@ -97,7 +99,7 @@
 - `AppRepository` — הרפוזיטורי שה-ViewModel מחזיק. מקבל מ-`Main` את `AppStateManager` ואת השירותים
   (מוח, שמיעה, קול, טביעת קול, אחסון, קבצים). ב-`init` בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`),
   ואחרי זה לא קורא לאף אחד מהם. ב-`close` סוגר אותם. חושף אותם ואת `AppStates`.
-- `Main` (במחשב) ו-`MainActivity` (בטאבלט) — בונים את `AppStateManager` (הוא צריך את צד הכתיבה בשביל
-  התהליכים), את השירותים (`ServiceWiring`), את `AppRepository` ואת התהליכים, ומפעילים אותם (`start`) לפני
+- `Main` (במחשב) ו-`MainActivity` (בטאבלט) — בונים את `AppStateManager` (צד הכתיבה הולך ל-`AppRepository`,
+  ולתהליכים — רק כ-`AppStates`), את השירותים (`ServiceWiring`), את `AppRepository` ואת התהליכים, ומפעילים אותם (`start`) לפני
   שהמסך עולה, ואת ה-ViewModel. ביציאה (`onDestroy` בטאבלט): `stop` לתהליכים, `close` ל-ViewModel, ואחר כך
   `close` ל-`AppRepository`.

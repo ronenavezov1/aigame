@@ -13,7 +13,6 @@ import com.aigame.repository.FillerRepository
 import com.aigame.repository.HostRepository
 import com.aigame.repository.MemoryRepository
 import com.aigame.repository.VoiceRepository
-import com.aigame.state.AppStateManager
 import com.aigame.state.AppStates
 import com.aigame.state.Expression
 import com.aigame.state.Phase
@@ -55,7 +54,7 @@ private const val NO_EARS = "שמעתי משהו, אבל אין לי עדיין 
 
 class HostProcess(
     scope: CoroutineScope,
-    private val stateManager: AppStateManager,
+    private val states: AppStates,
     private val host: HostRepository,
     private val agent: AgentRepository,
     private val memory: MemoryRepository,
@@ -65,7 +64,7 @@ class HostProcess(
 ) : AppProcess(scope) {
 
     // מה שהמוח מקבל מהזיכרון: לקריאה מה-state, לכתיבה דרך MemoryRepository.
-    private val agentMemory = HostAgentMemory(stateManager, memory)
+    private val agentMemory = HostAgentMemory(states, memory)
 
     override fun CoroutineScope.onStart() {
         // UNDISPATCHED: נרשם ל-events.hostEvents כבר עכשיו, כדי שאירוע ראשון לא יפוספס.
@@ -81,14 +80,14 @@ class HostProcess(
 
     /** @param background איפה רץ מה שלא צריך לעכב את התור — מנתח השחקנים. נעצר ב-stop(). */
     private suspend fun handleEvents(background: CoroutineScope) {
-        stateManager.events.hostEvents.collect { event ->
+        states.events.hostEvents.collect { event ->
             try {
                 handle(event, background)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 log.error("טיפול באירוע נכשל: {}", event, e)
-                stateManager.updateHost { it.copy(phase = Phase.AWAKE) }
+                host.awake()
             }
         }
     }
@@ -103,7 +102,7 @@ class HostProcess(
 
             HostEvent.WakeUp -> {
                 // בלי שחקנים שהגיעו אין למי לתת משימה. ממשיכים לישון.
-                if (stateManager.hostMemoryState.value.present.isEmpty()) {
+                if (states.hostMemoryState.value.present.isEmpty()) {
                     log.info("התעוררות דולגה — אין שחקנים נוכחים")
                     return
                 }
@@ -114,7 +113,7 @@ class HostProcess(
             }
 
             HostEvent.Misheard -> {
-                val hasEars = stateManager.environmentState.value.isSpeechRecognitionConfigured
+                val hasEars = states.environmentState.value.isSpeechRecognitionConfigured
                 if (!hasEars) return say(HostOutput(NO_EARS, Expression.SUSPICIOUS))
                 // מוקלט מראש — יוצא מיד. עוד לא הוקלט: בהקראה רגילה.
                 val line = fillers.misheard()
@@ -129,12 +128,12 @@ class HostProcess(
         // הודעה חדשה: הסוכן רואה רק את רבע השעה האחרונה של השיחה.
         memory.forgetOldConversation()
         val output = coroutineScope {
-            stateManager.updateHost { it.copy(phase = Phase.THINKING, subtitle = null) }
+            host.thinking()
             val thinking = async { agent.think(input, agentMemory) }
             // אורח מחכה: בזמן שהמוח חושב — משפט המתנה מוקלט מראש, במקום שקט.
             if (input is HostInput.Heard) fillers.pick()?.let { filler ->
                 say(HostOutput(filler.text), recorded = filler.audio)
-                stateManager.updateHost { it.copy(phase = Phase.THINKING, subtitle = null) }
+                host.thinking()
             }
             thinking.await()
         }
@@ -143,7 +142,7 @@ class HostProcess(
         memory.addConversation(line, ConversationLine(ConversationLine.AGENT, output.speech))
 
         // דיבר שחקן מזוהה: מנתח השחקנים מעדכן את הכרטיס שלו — ברקע, בלי לעכב את התשובה.
-        if (stateManager.hostMemoryState.value.player(line.who) != null) background.launch { agent.profile(line.who, agentMemory) }
+        if (states.hostMemoryState.value.player(line.who) != null) background.launch { agent.profile(line.who, agentMemory) }
         say(output)
     }
 
@@ -153,13 +152,11 @@ class HostProcess(
      */
     private suspend fun say(output: HostOutput, recorded: ByteArray? = null) {
         // ההקראה לוקחת כמה שניות — בינתיים הוא "חושב", לא נראה קפוא ולא נרדם.
-        if (recorded == null) stateManager.updateHost { if (it.phase == Phase.SPEAKING) it else it.copy(phase = Phase.THINKING) }
+        if (recorded == null) host.preparingToSpeak()
         val utterance = Utterance(output.speech, recorded ?: voice.synthesize(output.speech, output.style))
-        stateManager.updateHost {
-            it.copy(phase = Phase.SPEAKING, expression = output.expression, subtitle = output.speech, utterance = utterance)
-        }
+        host.speak(output, utterance)
         withTimeoutOrNull(5_000L + output.speech.length * 150L) {
-            stateManager.hostState.first { it.phase != Phase.SPEAKING }
+            states.hostState.first { it.phase != Phase.SPEAKING }
         }
         host.speechFinished()
     }
@@ -170,7 +167,7 @@ class HostProcess(
 
     /** מבין מי שהגיע: מי שנבחר הכי מעט קודם; בין שווים — אקראי. לפעמים זוג. */
     private fun pickPlayers(): List<Player> {
-        val players = stateManager.hostMemoryState.value.present
+        val players = states.hostMemoryState.value.present
         val count = if (players.size >= 2 && random.nextInt(100) < PAIR_PERCENT) 2 else 1
         val chosen = players.shuffled(random).sortedBy { it.picks }.take(count)
         memory.markPicked(chosen.map { it.name })
@@ -185,22 +182,18 @@ class HostProcess(
     // ============================================================
 
     private suspend fun wakeAndSleep() {
-        combine(stateManager.hostState, stateManager.microphoneState) { host, mic ->
+        combine(states.hostState, states.microphoneState) { host, mic ->
             Triple(host.phase, mic.isListening, mic.isUnderstanding)
         }
             .distinctUntilChanged()
             .collectLatest { (phase, isListening, isUnderstanding) ->
                 when {
-                    isListening && phase == Phase.SLEEPING ->
-                        stateManager.updateHost { it.copy(phase = Phase.AWAKE) }
+                    isListening && phase == Phase.SLEEPING -> host.awake()
 
                     // הקלטה שעוד הופכת לטקסט — עוד מדברים איתו, אז לא נרדמים.
                     !isListening && !isUnderstanding && phase == Phase.AWAKE -> {
                         delay(STAY_AWAKE_MS)
-                        stateManager.updateHost {
-                            if (it.phase == Phase.AWAKE) it.copy(phase = Phase.SLEEPING, expression = Expression.NEUTRAL, subtitle = null)
-                            else it
-                        }
+                        host.fallAsleep()
                     }
                 }
             }

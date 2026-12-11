@@ -66,16 +66,16 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 │ PartyScreen  │───────▶ │ PartyViewModel │──────▶ │ Microphone · Host    │◀──────│ HostProcess      │
 │ FaceView     │         │                │        │ Memory · Voiceprint  │       │ RecordingProcess │
 │ SpeechPlayer │ ◀────── │ UiState        │        │ Agent · Voice · ...  │       │ WakeUpProcess    │
-└──────────────┘         └───────▲────────┘        └──────────┬───────────┘       └────┬─────────▲───┘
-                                 │ AppStates (read)           │ updateX / addX         │ updateX │ listen
-                         ┌───────┴────────────────────────────▼────────────────────────▼─────────┴────────┐
+└──────────────┘         └───────▲────────┘        └──────────┬───────────┘       └──────────────▲───┘
+                                 │ AppStates (read)           │ updateX / addX                   │ listen
+                         ┌───────┴────────────────────────────▼──────────────────────────────────┴────────┐
                          │ AppStateManager — the single source of truth                                   │
                          │   states: hostMemory · host · microphone · voiceprint · environment            │
                          │   events: hostEvents · recordings                                              │
                          └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **`state/`** — `AppStateManager`, מקור האמת היחיד. לכל state יש `StateFlow` לקריאה ו-`updateX { it.copy(...) }`
+- **`state/`** — `AppStateManager`, מקור האמת היחיד. רק רפוזיטורים כותבים אליו; תהליכים רק מאזינים. לכל state יש `StateFlow` לקריאה ו-`updateX { it.copy(...) }`
   לשינוי. האירועים (`AppEvents`) הם `SharedFlow` — אירוע שעבר נעלם. החוצה יוצא רק הצד לקריאה, `AppStates`.
 - **`repository/`** — פסיביים: עושים משהו רק כשקוראים להם. בלי scope, בלי לולאות, ולא קוראים זה לזה.
 - **`process/`** — חיים בלי מסך: `start()` / `stop()`. מאזינים ל-states ולאירועים, קוראים לרפוזיטורים,

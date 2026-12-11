@@ -64,8 +64,8 @@ fun main() {
     val schedule = app.defaultWake
     val processes = listOf(
         HostProcess(processScope, stateManager, app.host, app.agent, app.memory, app.voice, app.fillers),
-        RecordingProcess(processScope, stateManager, app.microphone, app.speech, app.voiceprints),
-        WakeUpProcess(processScope, stateManager, app.memory, schedule),
+        RecordingProcess(processScope, stateManager, app.host, app.microphone, app.speech, app.voiceprints),
+        WakeUpProcess(processScope, stateManager, app.host, app.memory, schedule),
     )
     processes.forEach { it.start() }
     log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", app.hostName, schedule.minMs / 60_000, schedule.maxMs / 60_000)

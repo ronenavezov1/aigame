@@ -52,7 +52,7 @@ class HostProcessTest {
         party.appStateManager.updateHostMemory { it.copy(players = mapOf("רוני" to Player("רוני"))) }
         val memory = MemoryRepository(party.appStateManager, MemoryStorage(dir))
         // backgroundScope: השעון לא נגמר אף פעם — הוא מתבטל לבד כשהבדיקה נגמרת.
-        WakeUpProcess(backgroundScope, party.appStateManager, memory, WakeSchedule(60_000, 60_000)).start()
+        WakeUpProcess(backgroundScope, party.appStateManager, party.host, memory, WakeSchedule(60_000, 60_000)).start()
 
         advanceTimeBy(61_000)
         assertEquals(1, party.spoken.size, "אחרי דקה של שקט הוא היה צריך לקום")

@@ -75,8 +75,8 @@ class MainActivity : ComponentActivity() {
         // לפי סדר ההפעלה: מי שמאזין לפני מי ששולח.
         processes = listOf(
             HostProcess(processScope, stateManager, app.host, app.agent, app.memory, app.voice, app.fillers),
-            RecordingProcess(processScope, stateManager, app.microphone, app.speech, app.voiceprints),
-            WakeUpProcess(processScope, stateManager, app.memory, app.defaultWake),
+            RecordingProcess(processScope, stateManager, app.host, app.microphone, app.speech, app.voiceprints),
+            WakeUpProcess(processScope, stateManager, app.host, app.memory, app.defaultWake),
         )
         processes.forEach { it.start() }
         log.info("{} מוכן", app.hostName)
