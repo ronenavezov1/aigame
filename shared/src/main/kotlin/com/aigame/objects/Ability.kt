@@ -11,8 +11,5 @@ enum class Ability(val hebrew: String, val description: String) {
     companion object {
         fun parse(text: String): Ability? =
             entries.firstOrNull { it.hebrew == text.trim() || it.name.equals(text.trim(), ignoreCase = true) }
-
-        /** כל היכולות, לתיאור לסוכן. */
-        val menu: String get() = entries.joinToString("; ") { "${it.hebrew} — ${it.description}" }
     }
 }

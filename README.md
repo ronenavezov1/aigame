@@ -198,8 +198,7 @@ shared/src/main/
     process/         AppProcess (start / stop) · HostProcess · RecordingProcess · WakeUpProcess
     state/           AppStates (קריאה) · AppStateManager (כתיבה) · AppEvents
                      · HostMemory · Host · Microphone · Voiceprint · Environment (State)
-    brain/           AgentMemory · HostInput / HostOutput
-    orchestrator/    HostOrchestrator · HostActions · ProfilerAgent · TaskInventorAgent · Llms
+    orchestrator/    HostOrchestrator · HostInput / HostOutput · HostActions · ProfilerAgent · TaskInventorAgent · Llms
     devices/         Microphone · Speaker (interfaces)
     speech/          SpeechToText · TextToSpeech · SpeakerRecognizer (interfaces) · GeminiApi · GeminiSpeechToText
                      · GeminiTextToSpeech

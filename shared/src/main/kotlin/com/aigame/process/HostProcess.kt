@@ -2,8 +2,6 @@ package com.aigame.process
 
 import com.aiagent.lib.llm.LlmNonFatalException
 import com.aiagent.lib.llm.LlmSendException
-import com.aigame.brain.HostInput
-import com.aigame.brain.HostOutput
 import com.aigame.objects.Ability
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.Draw
@@ -12,8 +10,10 @@ import com.aigame.objects.HostEvent
 import com.aigame.objects.HostExamples
 import com.aigame.objects.Player
 import com.aigame.objects.Task
+import com.aigame.orchestrator.HostInput
 import com.aigame.orchestrator.HostOrchestrator
 import com.aigame.orchestrator.HostOrchestratorContext
+import com.aigame.orchestrator.HostOutput
 import com.aigame.orchestrator.Llms
 import com.aigame.repository.FillerRepository
 import com.aigame.repository.HostRepository
@@ -203,7 +203,7 @@ class HostProcess(
         // ההקראה לוקחת כמה שניות — בינתיים הוא "חושב", לא נראה קפוא ולא נרדם.
         if (recorded == null) host.preparingToSpeak()
         val utterance = Utterance(output.speech, recorded ?: voice.synthesize(output.speech, output.style))
-        host.speak(output, utterance)
+        host.speak(output.expression, utterance)
         withTimeoutOrNull(5_000L + output.speech.length * 150L) {
             states.hostState.first { it.phase != Phase.SPEAKING }
         }

@@ -12,13 +12,13 @@ import com.aigame.state.Expression
 // ============================================================
 //  הפעולות של הסוכן. שני סוגים:
 //
-//    פרצוף, קול, מי דיבר   נרשמים ב-HostOutputBuilder, והרפוזיטורי
-//                          מיישם אותם כשהתור נגמר.
+//    פרצוף, קול, מי דיבר   הפעולה כותבת למשתנים של התור (ב-HostOrchestrator.run).
+//                          הם יוצאים ב-HostOutput, ו-HostProcess מיישם אותם.
 //    שחקן, משימה, יכולת    נכתבים לזיכרון מיד, דרך המימוש שב-context —
 //                          לפעולה עצמה אין גישה לקבצים או ל-state.
 // ============================================================
 
-class SetSpeakerAction(private val output: HostOutputBuilder, private val context: HostOrchestratorContext) : Action {
+class SetSpeakerAction(private val context: HostOrchestratorContext, private val setSpeaker: (String) -> Unit) : Action {
 
     override val name = "set_speaker"
 
@@ -34,12 +34,12 @@ class SetSpeakerAction(private val output: HostOutputBuilder, private val contex
         val asked = args["name"]?.toString()?.trim().orEmpty()
         val player = context.memory.player(asked)
             ?: return "אין שחקן בשם '$asked'. הרשומים: ${context.memory.players.keys.joinToString()}"
-        output.speaker = player.name
+        setSpeaker(player.name)
         return "רשמתי שזה ${player.name}."
     }
 }
 
-class SetFaceAction(private val output: HostOutputBuilder) : Action {
+class SetFaceAction(private val setExpression: (Expression) -> Unit) : Action {
 
     override val name = "set_face"
 
@@ -54,12 +54,12 @@ class SetFaceAction(private val output: HostOutputBuilder) : Action {
         val raw = args["expression"]?.toString().orEmpty()
         val expression = Expression.parse(raw)
             ?: return "אין הבעה כזו: '$raw'. האפשרויות: ${Expression.entries.joinToString { it.name }}"
-        output.expression = expression
+        setExpression(expression)
         return "הפרצוף יהיה $expression."
     }
 }
 
-class SetVoiceAction(private val output: HostOutputBuilder) : Action {
+class SetVoiceAction(private val setStyle: (SpeechStyle) -> Unit) : Action {
 
     override val name = "set_voice"
 
@@ -75,8 +75,9 @@ class SetVoiceAction(private val output: HostOutputBuilder) : Action {
         val raw = args["voice"]?.toString().orEmpty()
         val voice = SpeechVoice.parse(raw)
             ?: return "אין קול כזה: '$raw'. האפשרויות: ${SpeechVoice.entries.joinToString { it.name }}"
-        output.style = SpeechStyle(voice, delivery = args["delivery"]?.toString()?.trim().orEmpty())
-        return "הקול יהיה $voice: ${output.style.delivery}."
+        val style = SpeechStyle(voice, delivery = args["delivery"]?.toString()?.trim().orEmpty())
+        setStyle(style)
+        return "הקול יהיה $voice: ${style.delivery}."
     }
 }
 
@@ -152,8 +153,10 @@ class GrantAbilityAction(private val context: HostOrchestratorContext) : Action 
 
     override val name = "grant_ability"
 
+    // כל היכולות, עם מה שכל אחת עושה — כדי שהסוכן ידע מה לתת.
     override val description =
-        "פרס: נותן לשחקן יכולת מיוחדת, שהוא ישתמש בה מתי שבא לו — פעם אחת. היכולות: ${Ability.menu}."
+        "פרס: נותן לשחקן יכולת מיוחדת, שהוא ישתמש בה מתי שבא לו — פעם אחת. היכולות: " +
+            Ability.entries.joinToString("; ") { "${it.hebrew} — ${it.description}" } + "."
 
     override val parameters = mapOf(
         "player" to "מי זוכה — שחקן רשום.",

@@ -22,13 +22,12 @@
 | `repository/` | `shared` | פסיביים: עושים משהו רק כשקוראים להם |
 | `process/` | `shared` | חיים בלי מסך: `start()` / `stop()`, מאזינים ומגיבים |
 | `state/` | `shared` | `AppStateManager` וה-States — מקור האמת היחיד |
-| `brain/` | `shared` | `AgentMemory`, קלט ופלט של תור (`HostInput` / `HostOutput`) |
 | `audio/` | `shared` | WAV, עוצמה, רוויה, גובה קול — Kotlin טהור |
 | `util/` | `shared` | שעה מקומית (`clockText`), עיגול מספרים (`fixed`) |
 | `objects/` | `shared` | אובייקטי-תחום |
 | `speech/` | `shared` + אפליקציה | קול ↔ טקסט: ה-interfaces ו-Gemini (`shared`); טביעת הקול, sherpa (בכל אפליקציה) |
 | `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/`: השחקנים (כל אחד עם טביעת הקול שלו), השעון, ורגעים מהערב |
-| `orchestrator/` | `shared` | הסוכן: קלט → פלט, בלי מצב. כל מה שיש לו מגיע ב-context. `HostProcess` בונה אותו מחדש בכל תור |
+| `orchestrator/` | `shared` | הסוכן: קלט → פלט (`HostInput` / `HostOutput`), בלי מצב. כל מה שיש לו מגיע ב-context. `HostProcess` בונה אותו מחדש בכל תור |
 
 קובצי הדוגמאות לסוכן — השם שלו, הסגנון, המשימות — ב-`shared/src/main/resources/`.
 

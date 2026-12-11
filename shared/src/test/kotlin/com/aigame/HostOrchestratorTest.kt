@@ -12,9 +12,11 @@ import com.aigame.objects.Player
 import com.aigame.objects.SpeakerGuess
 import com.aigame.objects.StyleExamples
 import com.aigame.objects.TaskExample
-import com.aigame.brain.HostInput
+import com.aigame.orchestrator.HostInput
 import com.aigame.orchestrator.HostOrchestrator
 import com.aigame.orchestrator.Llms
+import com.aigame.speech.SpeechStyle
+import com.aigame.speech.SpeechVoice
 import com.aigame.state.Expression
 import com.aigame.state.HostMemoryState
 import kotlinx.coroutines.test.runTest
@@ -51,6 +53,21 @@ class HostOrchestratorTest {
             Player("רוני", background = "כתב את הסוכן", address = Address.MALE, tasks = listOf("לנאום")),
             context.memory.players.getValue("רוני"),
         )
+    }
+
+    @Test
+    fun `the voice he picks comes out with the speech`() = runTest {
+        val llm = ScriptedLlm { history ->
+            if (history.last() is AgentHistory.UserInput) {
+                LlmResponse(functionCalls = listOf(FunctionCall("set_voice", mapOf("voice" to "FENRIR", "delivery" to " whispering like a villain "))))
+            } else {
+                LlmResponse(textReply = "סוד.")
+            }
+        }
+
+        val output = HostOrchestrator(FakeContext(Llms(claude = llm))).run(HostInput.Heard("היי"))
+
+        assertEquals(SpeechStyle(SpeechVoice.FENRIR, delivery = "whispering like a villain"), output.style)
     }
 
     @Test

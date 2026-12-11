@@ -1,4 +1,4 @@
-package com.aigame.brain
+package com.aigame.orchestrator
 
 import com.aigame.objects.Group
 import com.aigame.objects.Player
@@ -7,8 +7,8 @@ import com.aigame.speech.SpeechStyle
 import com.aigame.state.Expression
 
 // ============================================================
-//  תור אחד של המוח: זיכרון + קלט → פלט. המוח לא זוכר כלום בין
-//  תורות — מה שהוא החליט על המסך ועל הקול יוצא כאן, והמארח
+//  תור אחד של HostOrchestrator: זיכרון + קלט → פלט. הסוכן לא זוכר
+//  כלום בין תורות — מה שהוא החליט על המסך ועל הקול יוצא כאן, והמארח
 //  (HostProcess) מיישם את זה.
 // ============================================================
 

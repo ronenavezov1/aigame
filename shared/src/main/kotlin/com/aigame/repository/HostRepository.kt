@@ -1,6 +1,5 @@
 package com.aigame.repository
 
-import com.aigame.brain.HostOutput
 import com.aigame.objects.HostEvent
 import com.aigame.objects.SpeakerGuess
 import com.aigame.state.AppStateManager
@@ -57,10 +56,10 @@ class HostRepository(private val stateManager: AppStateManager) {
         stateManager.updateHost { if (it.phase == Phase.SPEAKING) it else it.copy(phase = Phase.THINKING) }
     }
 
-    /** מדבר: ההבעה, הכתובית והקול. המסך מקריא, ובסוף speechFinished. */
-    fun speak(output: HostOutput, utterance: Utterance) {
+    /** מדבר: ההבעה, והמשפט — הכתובית והקול. המסך מקריא, ובסוף speechFinished. */
+    fun speak(expression: Expression, utterance: Utterance) {
         stateManager.updateHost {
-            it.copy(phase = Phase.SPEAKING, expression = output.expression, subtitle = output.speech, utterance = utterance)
+            it.copy(phase = Phase.SPEAKING, expression = expression, subtitle = utterance.text, utterance = utterance)
         }
     }
 

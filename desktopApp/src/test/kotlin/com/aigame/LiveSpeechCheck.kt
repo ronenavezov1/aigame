@@ -1,7 +1,7 @@
 package com.aigame
 
 import com.aiagent.lib.llm.AnthropicLlmClient
-import com.aigame.brain.HostInput
+import com.aigame.orchestrator.HostInput
 import com.aigame.orchestrator.HostOrchestrator
 import com.aigame.orchestrator.Llms
 import com.aigame.speech.GeminiApi

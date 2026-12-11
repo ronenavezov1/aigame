@@ -1,10 +1,10 @@
 package com.aigame.orchestrator
 
-import com.aigame.brain.HostInput
-import com.aigame.brain.HostOutput
 import com.aiagent.lib.agent.AgentConfig
 import com.aiagent.lib.agent.AiAgent
 import com.aiagent.lib.llm.ModelTier
+import com.aigame.speech.SpeechStyle
+import com.aigame.state.Expression
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostExamples
@@ -32,11 +32,14 @@ private val CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemD
 class HostOrchestrator(private val context: HostOrchestratorContext) {
 
     suspend fun run(input: HostInput): HostOutput {
-        val output = HostOutputBuilder()
+        // מה שהפעולות מבקשות במהלך התור — הפרצוף, הקול, ומי דיבר. יוצא ב-HostOutput בסוף.
+        var expression = Expression.NEUTRAL
+        var style = SpeechStyle()
+        var speaker: String? = null
         val actions = listOf(
-            SetFaceAction(output),
-            SetVoiceAction(output),
-            SetSpeakerAction(output, context),
+            SetFaceAction { expression = it },
+            SetVoiceAction { style = it },
+            SetSpeakerAction(context) { speaker = it },
             AddPlayerAction(context),
             CreateTaskAction(context),
             GrantAbilityAction(context),
@@ -59,7 +62,7 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
             )
         )
         val speech = agent.processInput(prompt(context.memory, input)).trim()
-        return output.build(speech)
+        return HostOutput(speech, expression, style, speaker)
     }
 
     /** תת-סוכן: מעדכן את הרקע והאופי של שחקן לפי השיחה. נקרא ברקע, אחרי כל הודעה שלו. */
