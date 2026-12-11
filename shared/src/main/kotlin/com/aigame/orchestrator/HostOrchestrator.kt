@@ -132,7 +132,7 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
                     append("ההגרלה בחרה את: $chosen.")
                 } else {
                     append("ההגרלה בחרה: ${group.hebrew} — $chosen. משימה אחת לכל הקבוצה, יחד. " +
-                        "כשאתה מבקש רעיון מ-invent_task, שלח את שם הקבוצה: ${group.hebrew}.")
+                        "כשאתה מבקש רעיון מ-invent_task, שלח את שם הקבוצה: ${group.hebrew}; וב-create_task — את השמות.")
                 }
             }
         }

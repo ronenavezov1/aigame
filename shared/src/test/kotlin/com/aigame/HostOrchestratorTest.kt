@@ -166,6 +166,8 @@ class HostOrchestratorTest {
         val input = (llm.seen.single().single() as AgentHistory.UserInput).text
         assertTrue("ההגרלה בחרה: כל הבנים — רוני (פנייה: זכר), אורן (פנייה: זכר)" in input, input)
         assertTrue("משימה אחת לכל הקבוצה" in input, input)
+        // create_task מקבל רק שמות — שלא ינסה לרשום שם קבוצה ויבזבז סיבוב.
+        assertTrue("וב-create_task — את השמות" in input, input)
     }
 
     @Test
