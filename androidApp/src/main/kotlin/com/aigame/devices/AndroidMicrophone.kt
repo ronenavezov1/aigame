@@ -9,12 +9,12 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.aigame.audio.pcmLevel
 import com.aigame.audio.wavOf
-import com.aigame.platform.Log
+import org.slf4j.LoggerFactory
 import java.io.ByteArrayOutputStream
 
 // המימוש באנדרואיד: AudioRecord. ה-interface — ב-shared (devices/).
 
-private val log = Log("Microphone")
+private val log = LoggerFactory.getLogger("Microphone")
 
 private const val SAMPLE_RATE = 16_000
 

@@ -1,63 +1,42 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // ============================================================
-//  הקוד המשותף: מחשב (desktop) ואנדרואיד.
+//  הקוד המשותף: ספריית Kotlin/JVM רגילה, בלי מסך ובלי פלטפורמה.
+//  המחשב והאנדרואיד מריצים אותה כמו שהיא — שניהם מריצים JVM.
 //
-//    commonMain   רק Kotlin וספריות Multiplatform — הקומפיילר אוכף,
-//                 כי הוא מתקמפל גם לאנדרואיד
-//    desktopMain  מה שקיים רק במחשב (JavaSound, sherpa ל-Linux, slf4j)
-//    androidMain  מה שקיים רק באנדרואיד
-//
-//  לא תלוי ב-services — גם לא בבדיקות. החיבור ביניהם רק ב-desktopApp.
+//  מותר: Kotlin, ספריות JVM שקיימות גם באנדרואיד.
+//  אסור: Compose, androidx, android.*, javax.sound, java.awt, java.net.http.
+//  המסך — בכל אפליקציה (desktopApp / androidApp), עותק לכל אחת.
 // ============================================================
 
 plugins {
-    kotlin("multiplatform")
+    kotlin("jvm")
     kotlin("plugin.serialization")
-    id("com.android.kotlin.multiplatform.library")
+}
+
+dependencies {
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("org.slf4j:slf4j-api:2.0.20")
+
+    testImplementation(kotlin("test"))
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testRuntimeOnly("ch.qos.logback:logback-classic:1.6.3")
 }
 
 kotlin {
-    jvm("desktop") {
-        compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
-    }
-
-    android {
-        namespace = "com.aigame.shared"
-        compileSdk = 37
-        minSdk = 30 // אנדרואיד 11
-        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
-    }
-
-    sourceSets {
-        commonMain.dependencies {
-            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-            api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-        }
-        named("desktopMain") {
-            dependencies {
-                implementation("org.slf4j:slf4j-api:2.0.20")
-            }
-        }
-        named("desktopTest") {
-            // runCurrent / advanceUntilIdle / advanceTimeBy עדיין מסומנים כניסיוניים.
-            languageSettings.optIn("kotlinx.coroutines.ExperimentalCoroutinesApi")
-            dependencies {
-                implementation(kotlin("test"))
-                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
-                runtimeOnly("ch.qos.logback:logback-classic:1.6.3")
-            }
-        }
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_21) }
+    sourceSets.named("test") {
+        // runCurrent / advanceUntilIdle / advanceTimeBy עדיין מסומנים כניסיוניים.
+        languageSettings.optIn("kotlinx.coroutines.ExperimentalCoroutinesApi")
     }
 }
 
-tasks.withType<Test> {
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+tasks.test {
     useJUnitPlatform()
-}
-
-// ב-Multiplatform אין "test" — רק desktopTest. ככה ./gradlew test מריץ גם את הבדיקות של shared.
-tasks.register("test") {
-    group = "verification"
-    description = "הבדיקות של shared (במחשב)."
-    dependsOn("desktopTest")
 }

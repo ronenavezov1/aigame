@@ -12,9 +12,9 @@ import org.slf4j.spi.MDCAdapter
 import org.slf4j.spi.SLF4JServiceProvider
 
 // ============================================================
-//  services ו-aiagent-lib כותבים ללוג דרך slf4j. במחשב logback מדפיס;
+//  כל הקוד כותב ללוג דרך slf4j: shared, aiagent-lib. במחשב logback מדפיס;
 //  באנדרואיד אין למי — והשורות נעלמות, גם שגיאות של Claude ו-Gemini.
-//  כאן slf4j כותב ל-Logcat, כמו Log של shared.
+//  כאן slf4j כותב ל-Logcat.
 //
 //  slf4j מוצא את המחלקה הזו דרך
 //  resources/META-INF/services/org.slf4j.spi.SLF4JServiceProvider.

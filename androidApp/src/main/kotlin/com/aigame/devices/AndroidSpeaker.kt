@@ -5,18 +5,17 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import com.aigame.audio.floatLevel
 import com.aigame.audio.pcmSamples
-import com.aigame.platform.Log
-import com.aigame.platform.nowMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 
 // המימוש באנדרואיד: AudioTrack. ה-interface — ב-shared (devices/).
 
-private val log = Log("Speaker")
+private val log = LoggerFactory.getLogger("Speaker")
 
 /**
  * כמו במחשב: הבאפר קטן (בערך 120ms), כדי שהפה יזוז לפי מה שנשמע ולא לפי
@@ -75,8 +74,8 @@ class AndroidSpeaker : Speaker {
             // צליל קצר מהבאפר אולי לא יתחיל להתנגן: ממלאים בשקט, ועוצרים כשהקול עצמו נגמר.
             val bufferFrames = track.bufferSizeInFrames
             track.write(FloatArray(bufferFrames), 0, bufferFrames, AudioTrack.WRITE_NON_BLOCKING)
-            val deadline = nowMillis() + 1_000 + bufferFrames * 1_000L / rate
-            while (currentCoroutineContext().isActive && track.playbackHeadPosition < written && nowMillis() < deadline) delay(10)
+            val deadline = System.currentTimeMillis() + 1_000 + bufferFrames * 1_000L / rate
+            while (currentCoroutineContext().isActive && track.playbackHeadPosition < written && System.currentTimeMillis() < deadline) delay(10)
         } finally {
             // גם בביטול: שקט מיד.
             runCatching {

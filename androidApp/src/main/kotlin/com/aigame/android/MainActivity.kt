@@ -12,7 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import com.aigame.ServiceWiring
-import com.aigame.platform.Log
+import com.aigame.devices.AndroidMicrophone
+import com.aigame.devices.AndroidSpeaker
 import com.aigame.process.AppProcess
 import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
@@ -23,15 +24,14 @@ import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.AppStateManager
 import com.aigame.view.PartyScreen
-import com.aigame.devices.AndroidMicrophone
-import com.aigame.devices.AndroidSpeaker
 import com.aigame.viewmodel.PartyViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.slf4j.LoggerFactory
 
-private val log = Log("MainActivity")
+private val log = LoggerFactory.getLogger("MainActivity")
 
 // ============================================================
 //  נקודת הכניסה בטאבלט — כמו Main במחשב.
