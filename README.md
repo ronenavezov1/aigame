@@ -3,7 +3,7 @@
 אפליקציה שמנהלת ערב משחקי שתייה — במחשב ובטאבלט אנדרואיד. על המסך יש פרצוף שישן, מתעורר בזמנים
 אקראיים כדי לתת משימות, ומקשיב כשלוחצים על הכפתור.
 
-Kotlin Multiplatform + Compose Multiplatform. המוח הוא Claude. הסוכן ולקוחות ה-LLM מגיעים מהספרייה המשותפת
+Kotlin, ו-Compose למסך (במחשב Compose Multiplatform, באנדרואיד Jetpack Compose). המוח הוא Claude. הסוכן ולקוחות ה-LLM מגיעים מהספרייה המשותפת
 [llm-agent](../aiagent-lib).
 
 ## הרצה
@@ -14,7 +14,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :desktopApp:run
 ```
 
 הוא רץ מתיקיית השורש — שם `.env`, `data/`, `logs/` ו-`models/`. לבנייה צריך גם את ה-SDK של אנדרואיד
-(המודול המשותף מתקמפל גם לאנדרואיד): `local.properties` עם `sdk.dir=…`, או `ANDROID_HOME`.
+(Gradle מגדיר בכל בנייה גם את `androidApp`): `local.properties` עם `sdk.dir=…`, או `ANDROID_HOME`.
 
 הספרייה מחוברת לפי נתיב (`includeBuild("../aiagent-lib")` ב-`settings.gradle.kts`): כל בנייה
 של המשחק מקמפלת אותה מהקוד שלה. שינוי ב-`aiagent-lib` נכנס בבנייה הבאה — בלי להעתיק jar
@@ -50,14 +50,15 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 
 הכללים — מי רשאי לקרוא למי, ומה מותר בכל שכבה — ב-[CLAUDE.md](CLAUDE.md).
 
-ארבעה מודולים:
+שלושה מודולים — משותף, ואפליקציה לכל פלטפורמה:
 
 | מודול | מה יש בו |
 |---|---|
-| `shared/` | Multiplatform (מחשב + אנדרואיד): כל השכבות שבציור, והמסך. מדבר עם החוץ רק דרך interfaces |
-| `services/` | JVM, רץ גם באנדרואיד: הסוכן (`OrchestratorBrain`), Gemini, הקבצים, ו-`ServiceWiring` — בונה את השירותים מהגדרות |
-| `desktopApp/` | `Main`, ו-`AiWiring` — ה-`.env`, `data/` וטביעת הקול של Linux אל `ServiceWiring`, והתוצאה ל-`AppRepository` |
-| `androidApp/` | `MainActivity` — אותו דבר בטאבלט: `BuildConfig`, התיקייה של האפליקציה, וטביעת הקול מה-assets |
+| `shared/` | ספריית Kotlin/JVM רגילה: כל השכבות שבציור חוץ מהמסך, הסוכן (`OrchestratorBrain`), Gemini, הקבצים, ו-`ServiceWiring` — בונה את השירותים מהגדרות. בלי שום קוד של פלטפורמה |
+| `desktopApp/` | `Main`, `AiWiring` (ה-`.env`, `data/` וטביעת הקול של Linux אל `ServiceWiring`), המסך ב-Compose, ומיקרופון ורמקול של מחשב |
+| `androidApp/` | `MainActivity` — אותו דבר בטאבלט: `BuildConfig`, התיקייה של האפליקציה, טביעת הקול מה-assets, עותק של המסך ב-Jetpack Compose, ומיקרופון ורמקול של אנדרואיד |
+
+המסך משוכפל — עותק זהה בכל אפליקציה (`view/`). תיקון במסך נעשה בשניהם.
 
 ```
  view/                   viewmodel/                repository/ (passive)          process/ (background)
@@ -153,8 +154,8 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 |---|---|---|
 | מצלמה | אין | Claude רואה את התמונה באותה קריאה. צ'ק-אין וזיהוי לפי בגדים |
 
-המכשירים של המשתמש (מיקרופון, רמקול, ובהמשך מצלמה) הם interface אחד כל אחד ב-`view/devices/`
-(ב-`shared`), עם מימוש לכל פלטפורמה, ונבנים ב-`Main` / `MainActivity`. שירותי הדיבור הם interface ב-`speech/`,
+המכשירים של המשתמש (מיקרופון, רמקול, ובהמשך מצלמה) הם interface אחד כל אחד ב-`devices/`
+(ב-`shared`), עם מימוש בכל אפליקציה, ונבנים ב-`Main` / `MainActivity`. שירותי הדיבור הם interface ב-`speech/`,
 ונבנים ב-`ServiceWiring`.
 
 ## בדיקות
@@ -163,8 +164,8 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew test
 ```
 
-`shared`, `services` ו-`desktopApp`. ב-`shared` הבדיקות רצות במחשב (`desktopTest`); בדיקה שצריכה גם את הסוכן האמיתי —
-ב-`desktopApp`.
+`shared` ו-`desktopApp`. כמעט הכל ב-`shared`; ב-`desktopApp` — הפרצוף (`FaceSnapshots`) ובדיקות ה-Live, שקוראות
+את ה-`.env`.
 
 מודל מזויף שעונה לפי תסריט. נבדק ש:
 
@@ -184,15 +185,14 @@ LIVE_HOST_CHECK=1 JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :desktopApp:tes
 לראות את הפרצוף בכל המצבים בלי לפתוח חלון:
 
 ```bash
-SNAPSHOTS_DIR=/tmp/faces JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :shared:desktopTest --tests '*FaceSnapshots*'
+SNAPSHOTS_DIR=/tmp/faces JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :desktopApp:test --tests '*FaceSnapshots*'
 ```
 
 ## מבנה
 
 ```
-shared/src/
-  commonMain/kotlin/com/aigame/
-    view/            PartyScreen · FaceView · SpeechPlayer · DevPanel · VoicePanel · devices/ (Microphone · Speaker)
+shared/src/main/
+  kotlin/com/aigame/ ServiceWiring (בונה את השירותים לשתי האפליקציות)
     viewmodel/       PartyViewModel · UiState
     repository/      AppRepository (מה שה-ViewModel מחזיק) · Microphone · SpeechToText · Voiceprint
                      · Host · Memory · Agent · Voice · Filler
@@ -200,24 +200,28 @@ shared/src/
     state/           AppStates (קריאה) · AppStateManager (כתיבה) · AppEvents
                      · HostMemory · Host · Microphone · Voiceprint · Environment (State)
     brain/           Brain · AgentMemory · BrainError · HostInput / HostOutput
-    storage/         MemoryStore · VoiceprintStore · DataFiles (interfaces)
-    speech/          SpeechToText · TextToSpeech · SpeakerRecognizer (interfaces)
-    audio/           Wav · Pcm · Saturation · VoicePitch
-    platform/        Log · nowMillis · clockText · fixed
-    objects/         Player · ConversationLine · HostEvent · Task · Ability · PartyClock · Voiceprint · HostExamples
-  desktopMain/       JavaSoundMicrophone · JavaSoundSpeaker · SherpaSpeakerRecognizer · Log/שעון (slf4j, java.time)
-  androidMain/       AndroidMicrophone · AndroidSpeaker · AndroidSpeakerRecognizer · Log/שעון (Logcat, java.time)
-services/src/main/
-  kotlin/com/aigame/ ServiceWiring (בונה את השירותים לשתי האפליקציות)
     orchestrator/    OrchestratorBrain · HostOrchestrator · HostActions · ProfilerAgent · TaskInventorAgent · Llms
-    speech/          GeminiApi · GeminiSpeechToText · GeminiTextToSpeech
-    storage/         MemoryStorage · VoiceprintStorage · FolderDataFiles · ExamplesStorage · FileStore
+    devices/         Microphone · Speaker (interfaces)
+    speech/          SpeechToText · TextToSpeech · SpeakerRecognizer (interfaces) · GeminiApi · GeminiSpeechToText
+                     · GeminiTextToSpeech
+    storage/         MemoryStore · VoiceprintStore · DataFiles (interfaces) · MemoryStorage · VoiceprintStorage
+                     · FolderDataFiles · ExamplesStorage · FileStore
+    audio/           Wav · Pcm · Saturation · VoicePitch
+    util/            clockText · fixed
+    objects/         Player · ConversationLine · HostEvent · Task · Ability · PartyClock · Voiceprint · HostExamples
   resources/         style-examples.json (השם שלו והסגנון) · task-examples.json
 desktopApp/src/main/
   kotlin/com/aigame/ Main · AiWiring · Env
+    view/            PartyScreen · FaceView · SpeechPlayer · DevPanel · VoicePanel
+    devices/         JavaSoundMicrophone · JavaSoundSpeaker
+    speech/          SherpaSpeakerRecognizer
   resources/         logback.xml
 androidApp/src/main/
   kotlin/com/aigame/android/ MainActivity · AndroidSettings · LogcatSlf4j (slf4j → Logcat)
+  kotlin/com/aigame/
+    view/            עותק של המסך — זהה לזה של desktopApp
+    devices/         AndroidMicrophone · AndroidSpeaker
+    speech/          AndroidSpeakerRecognizer
   AndroidManifest.xml
 ```
 

@@ -6,29 +6,31 @@
 
 | מודול | מה יש בו |
 |---|---|
-| `shared/` | Multiplatform (מחשב + אנדרואיד): הלוגיקה והמסך. `commonMain` — הקוד המשותף; `desktopMain` / `androidMain` — מה שקיים רק בפלטפורמה אחת |
-| `services/` | JVM (רץ גם באנדרואיד): הסוכן, Gemini, הקבצים, ו-`ServiceWiring` שבונה את השירותים. מממש את ה-interfaces של `shared` |
-| `desktopApp/` | המשחק במחשב: `Main`, וה-`.env` → `AiWiring` → `ServiceWiring` |
-| `androidApp/` | המשחק בטאבלט: `MainActivity`, וה-`.env` (דרך `BuildConfig`, בזמן הבנייה) → `ServiceWiring` |
+| `shared/` | ספריית Kotlin/JVM רגילה: כל מה שאינו מסך — הלוגיקה, הסוכן, Gemini, הקבצים, ו-`ServiceWiring` שבונה את השירותים. בלי שום קוד של פלטפורמה |
+| `desktopApp/` | המשחק במחשב: `Main`, ה-`.env` → `AiWiring` → `ServiceWiring`, המסך (`view/`, Compose), ומיקרופון / רמקול / טביעת קול של מחשב |
+| `androidApp/` | המשחק בטאבלט: `MainActivity`, ה-`.env` (דרך `BuildConfig`, בזמן הבנייה) → `ServiceWiring`, המסך (`view/`, Jetpack Compose), ומיקרופון / רמקול / טביעת קול של אנדרואיד |
+
+פלטפורמה חדשה = אפליקציה חדשה ליד השתיים, בלי לגעת ב-`shared`.
 
 ## השכבות
 
 | תיקייה | מודול | מה יש בה |
 |---|---|---|
-| `view/` | `shared` | המסך, ו-`devices/` — מיקרופון ורמקול (ה-interfaces משותפים, המימוש לכל פלטפורמה) |
+| `view/` | כל אפליקציה | המסך — עותק בכל אפליקציה |
+| `devices/` | `shared` + אפליקציה | `Microphone`, `Speaker` — ה-interfaces ב-`shared`, המימוש בכל אפליקציה |
 | `viewmodel/` | `shared` | מתרגם states ל-`UiState`, ואירועים מהמסך לפונקציות ברפוזיטורי |
 | `repository/` | `shared` | פסיביים: עושים משהו רק כשקוראים להם |
 | `process/` | `shared` | חיים בלי מסך: `start()` / `stop()`, מאזינים ומגיבים |
 | `state/` | `shared` | `AppStateManager` וה-States — מקור האמת היחיד |
 | `brain/` | `shared` | `Brain`, `AgentMemory`, קלט ופלט של תור — המוח, מבחוץ |
 | `audio/` | `shared` | WAV, עוצמה, רוויה, גובה קול — Kotlin טהור |
-| `platform/` | `shared` | `Log`, שעון ושעה, עיגול מספרים — במקום ה-API של JVM |
+| `util/` | `shared` | שעה מקומית (`clockText`), עיגול מספרים (`fixed`) |
 | `objects/` | `shared` | אובייקטי-תחום |
-| `speech/` | `shared` + `services` | ה-interfaces של קול ↔ טקסט (`shared`); Gemini (`services`); sherpa (`shared/desktopMain`) |
-| `storage/` | `shared` + `services` | ה-interfaces של האחסון (`shared`); הקבצים ב-`data/` (`services`) |
-| `orchestrator/` | `services` | הסוכן: קלט → פלט, בלי מצב. כל מה שיש לו מגיע ב-context |
+| `speech/` | `shared` + אפליקציה | קול ↔ טקסט: ה-interfaces ו-Gemini (`shared`); טביעת הקול, sherpa (בכל אפליקציה) |
+| `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/` |
+| `orchestrator/` | `shared` | הסוכן: קלט → פלט, בלי מצב. כל מה שיש לו מגיע ב-context |
 
-קובצי הדוגמאות לסוכן — השם שלו, הסגנון, המשימות — ב-`services/src/main/resources/`.
+קובצי הדוגמאות לסוכן — השם שלו, הסגנון, המשימות — ב-`shared/src/main/resources/`.
 
 ## מי רשאי לקרוא למי
 
@@ -38,17 +40,21 @@
 | Repository | `AppStateManager`, ה-interfaces של `brain/`, `storage/`, `speech/` | רפוזיטורי אחר, תהליך |
 | Process | רפוזיטורים, `AppStateManager` | תהליך אחר |
 
-## Multiplatform
+## `shared` ואפליקציות
 
-- `commonMain` משתמש רק ב-Kotlin ובספריות Multiplatform. אין בו `java.`, `javax.` או `org.slf4j` — הקומפיילר
-  אוכף, כי הוא מתקמפל גם לאנדרואיד. במקומם: `platform/` (`Log`, `nowMillis`, `clockText`, `fixed`) ו-`audio/`.
-- `shared` לא תלוי ב-`services` — גם לא בבדיקות. הקוד המשותף מדבר עם `services` רק דרך interfaces.
-- מה שקיים רק בפלטפורמה אחת: interface ב-`commonMain` ומימוש ב-`desktopMain` / `androidMain` (או ב-`services`).
-  `expect` / `actual` — רק לפונקציות קטנות (`platform/`), לא למחלקות.
-- רק `ServiceWiring` (ב-`services`) בונה שירותים. רק האפליקציות — `desktopApp` ו-`androidApp` — קוראות לו:
-  מעבירות הגדרות, תיקייה וטביעת קול של הפלטפורמה, ומחברות את מה שחוזר ל-`AppRepository`.
-- `services` רץ גם באנדרואיד: בלי `java.net.http` (רשת — OkHttp), ובלי מה שאין ב-Android.
-- בדיקות: `./gradlew test` מריץ את הבדיקות של `shared`, `services` ו-`desktopApp`. בדיקה שצריכה גם את `shared` וגם את `services` — ב-`desktopApp`.
+- `shared` היא ספריית Kotlin/JVM רגילה — המחשב והאנדרואיד מריצים אותה כמו שהיא. מותרות בה ספריות JVM
+  שקיימות גם באנדרואיד. **אסור בה:** Compose, `androidx.`, `android.`, `javax.sound`, `java.awt`,
+  `java.net.http` (רשת — OkHttp). ספרייה עם גרסה נפרדת לכל פלטפורמה (Compose, lifecycle) לא נכנסת
+  ל-`shared`: הקוד היה מתקמפל מול גרסה אחת ונופל בשנייה.
+- מה שקיים רק בפלטפורמה אחת: interface ב-`shared`, המימוש באפליקציה.
+- **המסך משוכפל:** `view/` בכל אפליקציה, שני העותקים זהים. תיקון במסך נעשה בשניהם —
+  `diff -r desktopApp/src/main/kotlin/com/aigame/view androidApp/src/main/kotlin/com/aigame/view` צריך להיות ריק.
+  הבדל מכוון — בהערה בראש הקובץ, בשני העותקים.
+- רק `ServiceWiring` בונה שירותים. רק האפליקציות קוראות לו: מעבירות הגדרות, תיקייה וטביעת קול של
+  הפלטפורמה, ומחברות את מה שחוזר ל-`AppRepository`.
+- הלוג — slf4j בכל מקום: logback במחשב, `LogcatSlf4j` באנדרואיד.
+- בדיקות: `./gradlew test` מריץ את הבדיקות של `shared` ו-`desktopApp`. ב-`shared/src/testFixtures` —
+  `ScriptedLlm` ו-`FakeContext`, גם לבדיקות של `desktopApp`.
 
 ## StateManager
 
@@ -84,6 +90,7 @@
 - מחזיק רק את `AppRepository`.
 - מאזין ל-state דרך `AppStates` — קריאה בלבד. אירוע מהמסך → פונקציה ברפוזיטורי.
 - לא מכיר תהליכים.
+- מחלקה רגילה, בלי ה-ViewModel של lifecycle: scope משלו על `Dispatchers.Default`, ו-`close()` שמבטל אותו.
 
 ## AppRepository ו-Main
 
@@ -92,4 +99,5 @@
   ואחרי זה לא קורא לאף אחד מהם. ב-`close` סוגר אותם. חושף אותם ואת `AppStates`.
 - `Main` (במחשב) ו-`MainActivity` (בטאבלט) — בונים את `AppStateManager` (הוא צריך את צד הכתיבה בשביל
   התהליכים), את השירותים (`ServiceWiring`), את `AppRepository` ואת התהליכים, ומפעילים אותם (`start`) לפני
-  שהמסך עולה. ביציאה (`onDestroy` בטאבלט): `stop` לתהליכים, ואחר כך `close` ל-`AppRepository`.
+  שהמסך עולה, ואת ה-ViewModel. ביציאה (`onDestroy` בטאבלט): `stop` לתהליכים, `close` ל-ViewModel, ואחר כך
+  `close` ל-`AppRepository`.
