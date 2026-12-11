@@ -101,6 +101,14 @@ class MemoryRepository(
         storage.saveClock(stateManager.hostMemoryState.value.clock)
     }
 
+    /** טווח ההתעוררות מהפאנל: לפחות דקה, והמקסימום לא קטן מהמינימום. נשמר מיד. */
+    fun setWakeRange(minMinutes: Int, maxMinutes: Int) {
+        val min = minMinutes.coerceAtLeast(1)
+        val max = maxMinutes.coerceAtLeast(min)
+        stateManager.updateHostMemory { it.copy(clock = it.clock.copy(wakeMinMinutes = min, wakeMaxMinutes = max)) }
+        storage.saveClock(stateManager.hostMemoryState.value.clock)
+    }
+
     fun setNextWake(at: Long) {
         stateManager.updateHostMemory { it.copy(clock = it.clock.copy(nextWakeAt = at)) }
         storage.saveClock(stateManager.hostMemoryState.value.clock)

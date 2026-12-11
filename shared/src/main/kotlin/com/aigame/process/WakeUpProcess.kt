@@ -1,14 +1,18 @@
 package com.aigame.process
 
 import com.aigame.objects.HostEvent
+import com.aigame.objects.WakeSchedule
 import com.aigame.repository.MemoryRepository
 import com.aigame.state.AppStateManager
 import com.aigame.state.Phase
 import com.aigame.util.clockText
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import kotlin.random.Random
 
@@ -17,11 +21,10 @@ private val log = LoggerFactory.getLogger("WakeUpProcess")
 private const val GRACE_MS = 10_000L
 
 // הטווח שממנו מוגרל הזמן עד ההתעוררות הבאה.
-// (את הטווח מההגדרות קורא ServiceWiring.wakeSchedule.)
-data class WakeSchedule(val minMs: Long, val maxMs: Long)
 
 // ============================================================
-//  השעון המעורר: כל 5–10 דקות (הטווח מ-.env), בלי קשר לשיחות.
+//  השעון המעורר: כל 5–10 דקות, בלי קשר לשיחות. הטווח — מה שנשמר בפאנל
+//  הפיתוח, ואם לא נשמר, מההגדרות (.env). טווח חדש מגריל מחדש מיד.
 //
 //  שיחה לא מאפסת את הספירה. כשהזמן מגיע ומישהו באמצע שיחה איתו —
 //  מחכים שהשיחה תיגמר והוא יירדם (כמה שניות של שקט), ורק אז קם.
@@ -40,6 +43,7 @@ class WakeUpProcess(
 
     override fun CoroutineScope.onStart() {
         launch { ringOnSchedule() }
+        launch { redrawWhenTheRangeChanges() }
     }
 
     private suspend fun ringOnSchedule() {
@@ -47,8 +51,14 @@ class WakeUpProcess(
         var at = stateManager.hostMemoryState.value.clock.nextWakeAt
             ?.also { log.info("ממשיך מההפעלה הקודמת: ההתעוררות הבאה ב-{}", clockText(it)) }
             ?: schedule()
-        while (true) { // delay נעצר ב-stop()
-            delay((at - System.currentTimeMillis()).coerceAtLeast(GRACE_MS))
+        while (true) { // ההמתנה נעצרת ב-stop()
+            // מחכים למועד — או לשינוי שלו: טווח חדש מהפאנל הגריל מועד חדש, ומחכים לו.
+            val wait = (at - System.currentTimeMillis()).coerceAtLeast(GRACE_MS)
+            val moved = withTimeoutOrNull(wait) { stateManager.hostMemoryState.first { it.clock.nextWakeAt != at } }
+            if (moved != null) {
+                at = moved.clock.nextWakeAt ?: schedule()
+                continue
+            }
             // הזמן הגיע. מדברים איתו עכשיו? מחכים שיסיים ויירדם — לא קם באמצע שיחה.
             if (stateManager.hostState.value.phase != Phase.SLEEPING) log.info("הזמן הגיע — מחכה שהשיחה תיגמר")
             stateManager.hostState.first { it.phase == Phase.SLEEPING }
@@ -59,9 +69,22 @@ class WakeUpProcess(
         }
     }
 
-    /** ההתעוררות הבאה: בעוד זמן אקראי מעכשיו, בטווח. */
+    /** טווח חדש מהפאנל: מגרילים מחדש מיד, בלי לחכות למה שהוגרל מהטווח הקודם. */
+    private suspend fun redrawWhenTheRangeChanges() {
+        stateManager.hostMemoryState
+            .map { it.clock.wakeMinMinutes to it.clock.wakeMaxMinutes }
+            .distinctUntilChanged()
+            .drop(1) // הטווח שהיה כשהתחלנו
+            .collect { (min, max) ->
+                log.info("טווח התעוררות חדש: {}–{} דקות", min, max)
+                schedule()
+            }
+    }
+
+    /** ההתעוררות הבאה: בעוד זמן אקראי מעכשיו, בטווח שפועל. */
     private fun schedule(): Long {
-        val at = System.currentTimeMillis() + random.nextLong(schedule.minMs, schedule.maxMs + 1)
+        val range = stateManager.hostMemoryState.value.clock.wakeSchedule(schedule)
+        val at = System.currentTimeMillis() + random.nextLong(range.minMs, range.maxMs + 1)
         memory.setNextWake(at)
         log.info("ההתעוררות הבאה ב-{}", clockText(at))
         return at

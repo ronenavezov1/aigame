@@ -1,7 +1,8 @@
 package com.aigame
 
 import com.aigame.objects.HostEvent
-import com.aigame.process.WakeSchedule
+import com.aigame.objects.PartyClock
+import com.aigame.objects.WakeSchedule
 import com.aigame.process.WakeUpProcess
 import com.aigame.repository.MemoryRepository
 import com.aigame.state.AppStateManager
@@ -23,11 +24,13 @@ class WakeUpProcessTest {
     private val appStateManager = AppStateManager()
     private lateinit var clock: WakeUpProcess
 
+    private lateinit var memory: MemoryRepository
+
     /** שעון עם טיימר של דקה בדיוק. מחזיר את רשימת ההתעוררויות שנשלחו. */
     private fun TestScope.clockOfOneMinute(): List<HostEvent> {
         val rang = mutableListOf<HostEvent>()
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { appStateManager.events.hostEvents.collect { rang += it } }
-        val memory = MemoryRepository(appStateManager, store)
+        memory = MemoryRepository(appStateManager, store)
         clock = WakeUpProcess(backgroundScope, appStateManager, memory, WakeSchedule(minMs = 60_000, maxMs = 60_000))
         clock.start()
         runCurrent()
@@ -83,5 +86,31 @@ class WakeUpProcessTest {
         advanceTimeBy(120_000)
 
         assertTrue(rang.isEmpty())
+    }
+
+    @Test
+    fun `a saved range is used instead of the default`() = runTest {
+        appStateManager.updateHostMemory { it.copy(clock = PartyClock(wakeMinMinutes = 3, wakeMaxMinutes = 3)) }
+        val rang = clockOfOneMinute() // ברירת המחדל: דקה
+
+        advanceTimeBy(60_001)
+        assertTrue(rang.isEmpty(), "קם לפי ברירת המחדל ולא לפי הטווח השמור")
+        advanceTimeBy(120_000)
+        assertEquals(listOf<HostEvent>(HostEvent.WakeUp), rang)
+    }
+
+    @Test
+    fun `a new range re-draws the next wake right away`() = runTest {
+        val rang = clockOfOneMinute()
+
+        advanceTimeBy(30_000)
+        memory.setWakeRange(3, 3)
+        advanceTimeBy(31_000) // הדקה המקורית עברה
+        assertTrue(rang.isEmpty(), "קם לפי מה שהוגרל לפני השינוי")
+        val left = assertNotNull(appStateManager.hostMemoryState.value.clock.nextWakeAt) - System.currentTimeMillis()
+        assertTrue(left in 170_000..180_000, "ההתעוררות הבאה בעוד $left מילישניות")
+
+        advanceTimeBy(150_000)
+        assertEquals(listOf<HostEvent>(HostEvent.WakeUp), rang)
     }
 }

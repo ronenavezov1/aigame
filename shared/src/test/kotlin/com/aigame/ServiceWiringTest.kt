@@ -1,6 +1,6 @@
 package com.aigame
 
-import com.aigame.process.WakeSchedule
+import com.aigame.objects.WakeSchedule
 import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.NoTextToSpeech
 import kotlin.io.path.createTempDirectory

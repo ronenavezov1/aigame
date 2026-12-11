@@ -5,7 +5,7 @@ import com.aiagent.lib.llm.RetryPolicy
 import com.aigame.brain.Brain
 import com.aigame.orchestrator.Llms
 import com.aigame.orchestrator.OrchestratorBrain
-import com.aigame.process.WakeSchedule
+import com.aigame.objects.WakeSchedule
 import com.aigame.speech.GeminiApi
 import com.aigame.speech.GeminiSpeechToText
 import com.aigame.speech.GeminiTextToSpeech

@@ -2,10 +2,12 @@ package com.aigame
 
 import com.aigame.objects.Address
 import com.aigame.objects.Player
+import com.aigame.objects.WakeSchedule
 import com.aigame.storage.MemoryStorage
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MemoryStorageTest {
@@ -27,6 +29,16 @@ class MemoryStorageTest {
         assertEquals(startedAt, memory.clock.startedAt)
         // הקובץ נקרא גם בעין: מפתחות בעברית.
         assertTrue("\"רקע\"" in Files.readString(dir.resolve("players.json")))
+    }
+
+    @Test
+    fun `an old party file without a wake range loads with none`() {
+        Files.writeString(dir.resolve("party.json"), """{ "התחלה": 1000, "התעוררות הבאה": 2000, "התעוררויות": 3 }""")
+
+        val clock = MemoryStorage(dir).load().clock
+        assertEquals(2000L, clock.nextWakeAt)
+        assertNull(clock.wakeMinMinutes)
+        assertEquals(WakeSchedule(1, 2), clock.wakeSchedule(WakeSchedule(1, 2)))
     }
 
     @Test

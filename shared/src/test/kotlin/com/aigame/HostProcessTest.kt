@@ -11,7 +11,7 @@ import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostEvent
 import com.aigame.objects.Player
 import com.aigame.objects.SpeakerGuess
-import com.aigame.process.WakeSchedule
+import com.aigame.objects.WakeSchedule
 import com.aigame.process.WakeUpProcess
 import com.aigame.repository.FillerRepository
 import com.aigame.repository.MemoryRepository
