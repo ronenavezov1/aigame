@@ -24,8 +24,8 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :desktopApp:run
 |---|---|
 | רווח / PageUp / PageDown | להחזיק = הוא מקשיב. PageUp/PageDown הם מה שקליקר של מצגות שולח |
 | לחיצה ארוכה על הפרצוף | אותו דבר, עם העכבר |
-| F1 / ⌨ פיתוח | פאנל פיתוח: להקליד במקום לדבר, להעיר אותו, יומן, וטווח ההתעוררות (נשמר ב-`party.json` וגובר על ה-`.env`) |
-| F2 / ⚙ הגדרות | טביעות קול: איתחול לכל שחקן, כדי שהוא ידע מי מדבר |
+| F1 / 🌙 ערב | מי פה, להקליד במקום לדבר, להעיר אותו, יומן, טווח ההתעוררות (נשמר ב-`party.json` וגובר על ה-`.env`), ו"ערב חדש" |
+| F2 / 👥 שחקנים | נמצא / הלך, טביעות קול (איתחול לכל שחקן, כדי שהוא ידע מי מדבר), ומחיקה |
 | F11 | מסך מלא |
 
 ## אנדרואיד
@@ -42,7 +42,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
   בונים ומתקינים מחדש. המפתחות נמצאים בתוך ה-APK: לא לשלוח אותו לאחרים.
 - **טביעת קול** — המודל מ-`models/` מועתק לאפליקציה בזמן הבנייה ("המודל הועתק" בלוג של הבנייה). אין מודל —
   האפליקציה נבנית בלעדיו, וכל מי שמדבר הוא user.
-- **במגע** — לחיצה ארוכה על הפרצוף = מדברים. "⌨ פיתוח" ו-"⚙ הגדרות" למעלה. מסך מלא, מסתובב לפי הגדרות הסיבוב של אנדרואיד, לא נכבה.
+- **במגע** — לחיצה ארוכה על הפרצוף = מדברים. "🌙 ערב" ו-"👥 שחקנים" למעלה. מסך מלא, מסתובב לפי הגדרות הסיבוב של אנדרואיד, לא נכבה.
 - **הזיכרון** — בתיקייה של האפליקציה בטאבלט, באותם שמות כמו `data/` במחשב.
 - **לוגים** — `adb logcat`.
 
@@ -65,7 +65,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 ┌──────────────┐ UiEvent ┌────────────────┐ calls  ┌──────────────────────┐ calls ┌──────────────────┐
 │ PartyScreen  │───────▶ │ PartyViewModel │──────▶ │ Microphone · Host    │◀──────│ HostProcess      │
 │ FaceView     │         │                │        │ Memory · Voiceprint  │       │ RecordingProcess │
-│ SpeechPlayer │ ◀────── │ UiState        │        │ Agent · Voice · ...  │       │ WakeUpProcess    │
+│ SpeechPlayer │ ◀────── │ Evening·Players│        │ Agent · Voice · ...  │       │ WakeUpProcess    │
 └──────────────┘         └───────▲────────┘        └──────────┬───────────┘       └──────────────▲───┘
                                  │ AppStates (read)           │ updateX / addX                   │ listen
                          ┌───────┴────────────────────────────▼──────────────────────────────────┴────────┐
@@ -82,8 +82,8 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
   ומחברים ביניהם. `Main` מפעיל אותם לפני שהחלון נפתח, ועוצר אותם ביציאה.
 - **`orchestrator/`** — `HostOrchestrator`, המנצח. בלי זיכרון: כל מה שיש לו מגיע ב-context, והוא מחזיר
   `HostOutput` (מה לומר, איזו הבעה, באיזה קול).
-- **`viewmodel/`** — מאזין ל-`AppStates` ומתרגם ל-`UiState`. אירוע מהמסך הופך לפונקציה ברפוזיטורי.
-- **`view/`** — מאזין ל-`UiState` ומציג: הפרצוף, הכתובית, והקול. כשסיים להקריא — `SpeechFinished`.
+- **`viewmodel/`** — שלושה, אחד לכל מסך: הפרצוף, הערב, השחקנים. מאזינים ל-`AppStates` ומתרגמים למסך. אירוע מהמסך הופך לפונקציה ברפוזיטורי.
+- **`view/`** — מציג: הפרצוף, הכתובית והקול, ומסכי הערב והשחקנים. כשסיים להקריא — `SpeechFinished`.
 
 | Repository | התפקיד |
 |---|---|
@@ -107,18 +107,17 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 | `HostMemoryState` | שחקנים, השיחה של רבע השעה האחרונה, השעון של המסיבה | שחקנים ושעון — כן |
 | `HostState` | ישן / ער / חושב / מדבר, הבעה, כתובית | לא |
 | `MicrophoneState` | מקשיב עכשיו? ההקלטה בעיבוד? | לא |
-| `VoiceprintState` | טביעות הקול, ומי באמצע איתחול | טביעות — כן |
+| `VoiceprintState` | מי באמצע איתחול, ומה השתבש | לא (הטביעות — בתוך השחקנים) |
 | `EnvironmentState` | מה מחובר: מוח, שמיעה, מיקרופון. שגיאה אחרונה | לא |
 
 ## שמירה בין הפעלות
 
-`MemoryRepository` ו-`VoiceprintRepository` כותבים לקובץ מיד אחרי כל שינוי, ובהדלקה טוענים ממנו:
+`MemoryRepository` כותב לקובץ מיד אחרי כל שינוי, ובהדלקה טוען ממנו:
 
 | קובץ | מה יש בו |
 |---|---|
-| `data/players.json` | השחקנים: רקע, אופי, משימות, יכולות |
-| `data/party.json` | השעון: ההתעוררות הבאה, כמה פעמים הוא קם |
-| `data/voices.json` | טביעות הקול |
+| `data/players.json` | השחקנים: רקע, אופי, משימות, יכולות, וטביעת הקול |
+| `data/party.json` | השעון: ההתעוררות הבאה, כמה פעמים הוא קם, טווח ההתעוררות |
 
 הכתיבה אטומית (`FileStore`): קובץ זמני, `force` לדיסק, ואז החלפה בשם. אחרי נפילת חשמל נשאר או המצב
 הקודם או החדש, אף פעם לא חצי קובץ.
@@ -146,7 +145,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 - **שמיעה:** ההקלטה נשלחת ל-Gemini עם הוראה לתמלל בעברית. שמות השחקנים נכנסים להוראה.
 
 שניהם ב-`speech/` — שירות שממיר קול↔טקסט, לא סוכן. בלי המפתח: כתובית ופה שזז במקום
-קול, והקלדה ב-F1 במקום דיבור. אם Gemini לא עונה באמצע הערב, המארח ממשיך בכתובית.
+קול, והקלדה ב"🌙 ערב" (F1) במקום דיבור. אם Gemini לא עונה באמצע הערב, המארח ממשיך בכתובית.
 
 ## מה עוד לא אמיתי
 
@@ -193,7 +192,7 @@ SNAPSHOTS_DIR=/tmp/faces JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :desktop
 ```
 shared/src/main/
   kotlin/com/aigame/ ServiceWiring (בונה את השירותים לשתי האפליקציות)
-    viewmodel/       PartyViewModel · UiState
+    viewmodel/       PartyViewModel · EveningViewModel · PlayersViewModel
     repository/      AppRepository (מה שה-ViewModel מחזיק) · Microphone · SpeechToText · Voiceprint
                      · Host · Memory · Agent · Voice · Filler
     process/         AppProcess (start / stop) · HostProcess · RecordingProcess · WakeUpProcess
@@ -204,7 +203,7 @@ shared/src/main/
     devices/         Microphone · Speaker (interfaces)
     speech/          SpeechToText · TextToSpeech · SpeakerRecognizer (interfaces) · GeminiApi · GeminiSpeechToText
                      · GeminiTextToSpeech
-    storage/         MemoryStore · VoiceprintStore · DataFiles (interfaces) · MemoryStorage · VoiceprintStorage
+    storage/         MemoryStore · DataFiles (interfaces) · MemoryStorage
                      · FolderDataFiles · ExamplesStorage · FileStore
     audio/           Wav · Pcm · Saturation · VoicePitch
     util/            clockText · fixed
@@ -212,7 +211,7 @@ shared/src/main/
   resources/         style-examples.json (השם שלו והסגנון) · task-examples.json
 desktopApp/src/main/
   kotlin/com/aigame/ Main · AiWiring · Env
-    view/            PartyScreen · FaceView · SpeechPlayer · DevPanel · VoicePanel
+    view/            PartyScreen · FaceView · SpeechPlayer · EveningPanel · PlayersPanel
     devices/         JavaSoundMicrophone · JavaSoundSpeaker
     speech/          SherpaSpeakerRecognizer
   resources/         logback.xml

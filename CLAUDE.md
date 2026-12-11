@@ -18,7 +18,7 @@
 |---|---|---|
 | `view/` | כל אפליקציה | המסך — עותק בכל אפליקציה |
 | `devices/` | `shared` + אפליקציה | `Microphone`, `Speaker` — ה-interfaces ב-`shared`, המימוש בכל אפליקציה |
-| `viewmodel/` | `shared` | מתרגם states ל-`UiState`, ואירועים מהמסך לפונקציות ברפוזיטורי |
+| `viewmodel/` | `shared` | שלושה — הפרצוף, הערב, השחקנים: מתרגמים states למסך, ואירועים מהמסך לפונקציות ברפוזיטורי |
 | `repository/` | `shared` | פסיביים: עושים משהו רק כשקוראים להם |
 | `process/` | `shared` | חיים בלי מסך: `start()` / `stop()`, מאזינים ומגיבים |
 | `state/` | `shared` | `AppStateManager` וה-States — מקור האמת היחיד |
@@ -27,7 +27,7 @@
 | `util/` | `shared` | שעה מקומית (`clockText`), עיגול מספרים (`fixed`) |
 | `objects/` | `shared` | אובייקטי-תחום |
 | `speech/` | `shared` + אפליקציה | קול ↔ טקסט: ה-interfaces ו-Gemini (`shared`); טביעת הקול, sherpa (בכל אפליקציה) |
-| `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/` |
+| `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/`: השחקנים (כל אחד עם טביעת הקול שלו) והשעון |
 | `orchestrator/` | `shared` | הסוכן: קלט → פלט, בלי מצב. כל מה שיש לו מגיע ב-context |
 
 קובצי הדוגמאות לסוכן — השם שלו, הסגנון, המשימות — ב-`shared/src/main/resources/`.
@@ -93,13 +93,15 @@
 - מאזין ל-state דרך `AppStates` — קריאה בלבד. אירוע מהמסך → פונקציה ברפוזיטורי.
 - לא מכיר תהליכים.
 - מחלקה רגילה, בלי ה-ViewModel של lifecycle: scope משלו על `Dispatchers.Default`, ו-`close()` שמבטל אותו.
+- אחד לכל מסך: `PartyViewModel` (הפרצוף), `EveningViewModel` (🌙 ערב), `PlayersViewModel` (👥 שחקנים). לכל אחד
+  מצב משלו (`PartyUi` / `EveningUi` / `PlayersUi`) ואירועים משלו.
 
 ## AppRepository ו-Main
 
-- `AppRepository` — הרפוזיטורי שה-ViewModel מחזיק. מקבל מ-`Main` את `AppStateManager` ואת השירותים
+- `AppRepository` — הרפוזיטורי שכל ViewModel מחזיק. מקבל מ-`Main` את `AppStateManager` ואת השירותים
   (מוח, שמיעה, קול, טביעת קול, אחסון, קבצים). ב-`init` בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`),
   ואחרי זה לא קורא לאף אחד מהם. ב-`close` סוגר אותם. חושף אותם ואת `AppStates`.
 - `Main` (במחשב) ו-`MainActivity` (בטאבלט) — בונים את `AppStateManager` (צד הכתיבה הולך ל-`AppRepository`,
   ולתהליכים — רק כ-`AppStates`), את השירותים (`ServiceWiring`), את `AppRepository` ואת התהליכים, ומפעילים אותם (`start`) לפני
-  שהמסך עולה, ואת ה-ViewModel. ביציאה (`onDestroy` בטאבלט): `stop` לתהליכים, `close` ל-ViewModel, ואחר כך
+  שהמסך עולה, ואת שלושת ה-ViewModels. ביציאה (`onDestroy` בטאבלט): `stop` לתהליכים, `close` ל-ViewModels, ואחר כך
   `close` ל-`AppRepository`.
