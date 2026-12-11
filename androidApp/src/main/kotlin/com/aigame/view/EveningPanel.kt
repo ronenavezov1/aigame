@@ -77,7 +77,7 @@ fun EveningPanel(state: EveningUi, onEvent: (EveningEvent) -> Unit, modifier: Mo
                 OutlinedButton(onClick = { onEvent(EveningEvent.WakeNow) }) { Text("העֵר אותו") }
             }
 
-            Text("כאן הערב: " + state.present.ifEmpty { listOf("אף אחד עוד") }.joinToString(", "))
+            Text("כאן הערב: " + state.present.ifEmpty { listOf("אף אחד עדיין") }.joinToString(", "))
             Text("התעוררות הבאה: ${state.nextWake ?: "—"}")
             WakeRange(state, onEvent)
 
