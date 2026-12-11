@@ -2,6 +2,7 @@ package com.aigame.view
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -94,7 +95,8 @@ private fun WakeRange(state: UiState, onEvent: (UiEvent) -> Unit) {
     val minMinutes = min.toIntOrNull()?.takeIf { it >= 1 }
     val maxMinutes = max.toIntOrNull()?.takeIf { it >= 1 }
 
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // צפוף בכוונה: הפאנל ברוחב 420dp, ובטאבלט "שמור" נשבר לשתי שורות.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("מתעורר כל")
         MinutesField(min) { min = it }
         Text("עד")
@@ -103,7 +105,8 @@ private fun WakeRange(state: UiState, onEvent: (UiEvent) -> Unit) {
         Button(
             onClick = { if (minMinutes != null && maxMinutes != null) onEvent(UiEvent.SetWakeRange(minMinutes, maxMinutes)) },
             enabled = minMinutes != null && maxMinutes != null,
-        ) { Text("שמור") }
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) { Text("שמור", maxLines = 1, softWrap = false) }
     }
 }
 
@@ -115,6 +118,6 @@ private fun MinutesField(value: String, onChange: (String) -> Unit) {
         onValueChange = { onChange(it.filter(Char::isDigit).take(3)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.width(56.dp),
+        modifier = Modifier.width(52.dp),
     )
 }
