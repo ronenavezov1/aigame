@@ -18,4 +18,9 @@ interface Microphone {
 
     /** עוצר ומחזיר WAV, או null אם ההקלטה קצרה מכדי להיות דיבור. */
     fun stop(): ByteArray?
+
+    companion object {
+        /** פחות מ-0.3 שניות (16000 דגימות × 2 בתים × 0.3) — לחיצה מהירה בטעות, לא משפט. */
+        const val MIN_RECORDING_BYTES = 9600
+    }
 }

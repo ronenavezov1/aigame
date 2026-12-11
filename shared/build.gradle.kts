@@ -26,7 +26,7 @@ kotlin {
 
     android {
         namespace = "com.aigame.shared"
-        compileSdk = 36
+        compileSdk = 37
         minSdk = 30 // אנדרואיד 11
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
@@ -48,6 +48,12 @@ kotlin {
                 // טביעת קול: מי מדבר, מקומית, בלי ענן (k2-fsa/sherpa-onnx). הספרייה המקומית — ל-Linux x64.
                 implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx-jvm:v1.13.8")
                 runtimeOnly("com.github.k2-fsa.sherpa-onnx:sherpa-onnx-native-lib-linux-x64:v1.13.8")
+            }
+        }
+        named("androidMain") {
+            dependencies {
+                // טביעת קול באנדרואיד: אותה ספרייה, כ-AAR (בתוכו הספריות המקומיות לכל מעבד).
+                implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.8")
             }
         }
         named("desktopTest") {

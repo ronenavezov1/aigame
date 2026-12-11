@@ -96,7 +96,7 @@ internal fun toUi(
 /** מה לא מחובר, בשורה אחת. null = הכל תקין. */
 private fun noticeOf(env: EnvironmentState): String? = listOfNotNull(
     "אין ANTHROPIC_API_KEY".takeUnless { env.isBrainConfigured },
-    "אין זיהוי דיבור — F1 כדי להקליד".takeUnless { env.isSpeechRecognitionConfigured },
+    "אין זיהוי דיבור — אפשר להקליד בפאנל הפיתוח".takeUnless { env.isSpeechRecognitionConfigured },
     "אין מיקרופון".takeUnless { env.isMicrophoneAvailable },
     "המיקרופון חזק מדי, הדיבור יוצא מעוות — הנמך את עוצמת הקלט בהגדרות הצליל".takeIf { env.isMicrophoneTooLoud },
     "אין מודל טביעת קול — כולם user".takeUnless { env.isVoiceprintConfigured },

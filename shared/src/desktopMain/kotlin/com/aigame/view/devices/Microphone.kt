@@ -60,8 +60,7 @@ class JavaSoundMicrophone : Microphone {
 
         val pcm = buffer?.toByteArray() ?: return null
         buffer = null
-        // לחיצה מהירה בטעות, לא משפט.
-        if (pcm.size < MIN_BYTES) return null
+        if (pcm.size < Microphone.MIN_RECORDING_BYTES) return null
 
         val wav = ByteArrayOutputStream()
         AudioSystem.write(
@@ -75,8 +74,5 @@ class JavaSoundMicrophone : Microphone {
     private companion object {
         /** 50ms: 16000 דגימות × 2 בתים × 0.05. */
         const val CHUNK_BYTES = 1600
-
-        /** פחות מ-0.3 שניות. */
-        const val MIN_BYTES = 9600
     }
 }

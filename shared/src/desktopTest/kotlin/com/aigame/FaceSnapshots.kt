@@ -46,7 +46,7 @@ class FaceSnapshots {
                 subtitle = speech,
                 speech = Utterance(speech, audio = byteArrayOf()),
             ),
-            "evil" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.EVIL), notice = "אין זיהוי דיבור — F1 כדי להקליד"),
+            "evil" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.EVIL), notice = "אין זיהוי דיבור — אפשר להקליד בפאנל הפיתוח"),
             "laughing" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.LAUGHING)),
             "suspicious" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.SUSPICIOUS)),
             "surprised" to UiState(face = FaceUi(FaceMode.AWAKE, Expression.SURPRISED)),

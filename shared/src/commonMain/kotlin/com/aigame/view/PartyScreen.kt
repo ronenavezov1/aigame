@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,8 +55,9 @@ import com.aigame.viewmodel.UiState
 //  או לחיצה ארוכה בעכבר על הפרצוף. מחזיקים — המיקרופון מקליט.
 //  עוזבים — ההקלטה יוצאת ב-TalkReleased.
 //
-//    F1    פאנל פיתוח: הקלדה במקום דיבור, יומן, "העֵר אותו"
+//    ⌨ / F1  פאנל פיתוח: הקלדה במקום דיבור, יומן, "העֵר אותו"
 //    ⚙ / F2  הגדרות: טביעות קול — איתחול לכל שחקן, כדי שהמארח ידע מי מדבר
+//    (הכפתורים — בשביל המגע: בטאבלט אין F1 ו-F2.)
 //
 //  כשהוא חושב או מדבר הכפתור נעול: אסור להפריע לו.
 //    F11   מסך מלא
@@ -208,11 +210,17 @@ fun PartyScreen(
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
             } else {
-                // לא לוקח פוקוס: ככה רווח נשאר הכפתור של המיקרופון.
-                TextButton(
-                    onClick = { voicesOpen = true },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).focusProperties { canFocus = false },
-                ) { Text("⚙ הגדרות", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
+                // לא לוקחים פוקוס: ככה רווח נשאר הכפתור של המיקרופון.
+                Row(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                    TextButton(
+                        onClick = { devOpen = !devOpen },
+                        modifier = Modifier.focusProperties { canFocus = false },
+                    ) { Text("⌨ פיתוח", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
+                    TextButton(
+                        onClick = { voicesOpen = true },
+                        modifier = Modifier.focusProperties { canFocus = false },
+                    ) { Text("⚙ הגדרות", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
+                }
             }
         }
     }

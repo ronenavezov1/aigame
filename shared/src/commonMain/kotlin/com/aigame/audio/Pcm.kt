@@ -20,3 +20,11 @@ internal fun pcmLevel(buf: ByteArray, n: Int): Float {
     val rms = sqrt(sum / (n / 2).coerceAtLeast(1)) / 32768.0
     return (rms * 4).toFloat().coerceIn(0f, 1f)
 }
+
+/** אותה עוצמה, מדגימות -1..1 (מה ש-pcmSamples מחזיר). [n] דגימות מ-[from]. */
+internal fun floatLevel(samples: FloatArray, from: Int, n: Int): Float {
+    var sum = 0.0
+    for (i in from until from + n) sum += samples[i].toDouble() * samples[i]
+    val rms = sqrt(sum / n.coerceAtLeast(1))
+    return (rms * 4).toFloat().coerceIn(0f, 1f)
+}

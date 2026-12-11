@@ -70,6 +70,15 @@ class PartyViewModelTest {
         assertEquals("אין ANTHROPIC_API_KEY · אין מיקרופון", ui(env = EnvironmentState(isBrainConfigured = false, isMicrophoneAvailable = false)).notice)
     }
 
+    /** בטאבלט אין F1 — ההודעה מפנה למה שיש בשתי הפלטפורמות. */
+    @Test
+    fun `without speech recognition - the notice points to the dev panel, not a key`() {
+        val notice = ui(env = EnvironmentState(isSpeechRecognitionConfigured = false)).notice.orEmpty()
+
+        assertTrue("פאנל הפיתוח" in notice, notice)
+        assertFalse("F1" in notice, notice)
+    }
+
     @Test
     fun `a saturated recording shows up in the notice`() {
         assertTrue(ui(env = EnvironmentState(isMicrophoneTooLoud = true)).notice!!.startsWith("המיקרופון חזק מדי"))
