@@ -18,7 +18,7 @@ private val log = Log("WakeUpProcess")
 private const val GRACE_MS = 10_000L
 
 // הטווח שממנו מוגרל הזמן עד ההתעוררות הבאה.
-// (את הטווח מה-.env קורא desktopApp — AiWiring.wakeSchedule.)
+// (את הטווח מההגדרות קורא ServiceWiring.wakeSchedule.)
 data class WakeSchedule(val minMs: Long, val maxMs: Long)
 
 // ============================================================

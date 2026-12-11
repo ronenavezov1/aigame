@@ -40,7 +40,8 @@ private val log = LoggerFactory.getLogger("Main")
 //    speech/       קול ↔ טקסט (גוגל). שירות, לא סוכן
 //
 //  shared/ מחזיק את כל השכבות האלה; services/ את orchestrator, speech (Gemini)
-//  ו-storage; כאן — רק Main ו-AiWiring, שבונה את השירותים מה-.env.
+//  ו-storage, ו-ServiceWiring שבונה את השירותים; כאן — רק Main ו-AiWiring,
+//  שמעביר לו את ה-.env.
 //
 //  הקובץ הזה בונה את מקור האמת, את AppRepository, את התהליכים, ואת הצד
 //  של המשתמש: חלון, מיקרופון ורמקול. התהליכים מתחילים לפני שהחלון נפתח —
@@ -61,7 +62,7 @@ fun main() {
     // התהליכים, לפי סדר ההפעלה: מי שמאזין לפני מי ששולח. SupervisorJob: תהליך
     // אחד שנופל לא מפיל את השאר.
     val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val schedule = AiWiring.wakeSchedule()
+    val schedule = services.wakeSchedule
     val processes = listOf(
         HostProcess(processScope, stateManager, app.host, app.agent, app.memory, app.voice, app.fillers),
         RecordingProcess(processScope, stateManager, app.microphone, app.speech, app.voiceprints),

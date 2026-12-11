@@ -1,0 +1,111 @@
+package com.aigame
+
+import com.aiagent.lib.llm.AnthropicLlmClient
+import com.aiagent.lib.llm.RetryPolicy
+import com.aigame.brain.Brain
+import com.aigame.orchestrator.Llms
+import com.aigame.orchestrator.OrchestratorBrain
+import com.aigame.process.WakeSchedule
+import com.aigame.speech.GeminiApi
+import com.aigame.speech.GeminiSpeechToText
+import com.aigame.speech.GeminiTextToSpeech
+import com.aigame.speech.NoSpeechToText
+import com.aigame.speech.NoTextToSpeech
+import com.aigame.speech.SpeakerRecognizer
+import com.aigame.speech.SpeechToText
+import com.aigame.speech.TextToSpeech
+import com.aigame.storage.DataFiles
+import com.aigame.storage.ExamplesStorage
+import com.aigame.storage.FolderDataFiles
+import com.aigame.storage.MemoryStorage
+import com.aigame.storage.MemoryStore
+import com.aigame.storage.VoiceprintStorage
+import com.aigame.storage.VoiceprintStore
+import org.slf4j.LoggerFactory
+import java.nio.file.Files
+import java.nio.file.Path
+
+private val log = LoggerFactory.getLogger("ServiceWiring")
+
+// במסיבה עדיף להיכשל מהר ולהגיד משהו: ניסיון חוזר אחד, אחרי שנייה.
+private val PARTY_RETRY = RetryPolicy(maxAttempts = 2, firstDelayMs = 1_000)
+
+/** כל מה ש-AppRepository והתהליכים מקבלים מבחוץ. */
+class AppServices(
+    val brain: Brain,
+    val stt: SpeechToText,
+    val tts: TextToSpeech,
+    val recognizer: SpeakerRecognizer,
+    val memoryStore: MemoryStore,
+    val voiceprintStore: VoiceprintStore,
+    val files: DataFiles,
+    val hostName: String,
+    val wakeSchedule: WakeSchedule,
+)
+
+// ============================================================
+//  המקום היחיד שבונה את השירותים — לשתי האפליקציות.
+//
+//  ההגדרות מגיעות כפונקציה: במחשב מה-.env (Env), באנדרואיד מה-BuildConfig.
+//  את מה שתלוי בפלטפורמה — התיקייה וטביעת הקול — כל אפליקציה בונה בעצמה.
+//
+//    מוח       Claude (ANTHROPIC_API_KEY) → OrchestratorBrain
+//    שמיעה/קול Gemini (GOOGLE_API_KEY). בלעדיו: כתובית והקלדה
+//    קבצים     dataDir — הזיכרון, טביעות הקול, הקלטות
+// ============================================================
+
+object ServiceWiring {
+
+    fun build(settings: (String) -> String?, dataDir: Path, recognizer: SpeakerRecognizer): AppServices {
+        Files.createDirectories(dataDir)
+        log.info("הזיכרון נשמר ב-{}", dataDir)
+
+        // מה שכתבת לסוכן ב-resources: השם שלו, הסגנון, ומשימות לדוגמה.
+        val examples = ExamplesStorage.load()
+
+        // שירותי הדיבור. מפתח אחד של Gemini = קול ושמיעה.
+        val gemini = settings("GOOGLE_API_KEY")?.let { GeminiApi(it) }
+        if (gemini == null) log.warn("אין GOOGLE_API_KEY — בלי קול ובלי שמיעה")
+        val stt = gemini?.let { GeminiSpeechToText(it, model = settings("GOOGLE_STT_MODEL") ?: "gemini-3.8-flash") } ?: NoSpeechToText
+        val tts = gemini?.let(::GeminiTextToSpeech) ?: NoTextToSpeech
+
+        return AppServices(
+            brain = OrchestratorBrain(buildLlms(settings), examples),
+            stt = stt,
+            tts = tts,
+            recognizer = recognizer,
+            memoryStore = MemoryStorage(dataDir),
+            voiceprintStore = VoiceprintStorage(dataDir),
+            files = FolderDataFiles(dataDir),
+            hostName = examples.style.name,
+            wakeSchedule = wakeSchedule(settings),
+        )
+    }
+
+    /** מתי הוא קם לבד: WAKE_MIN_MINUTES (ברירת מחדל 5) ו-WAKE_MAX_MINUTES (ברירת מחדל 10, לא פחות מהמינימום). */
+    fun wakeSchedule(settings: (String) -> String?): WakeSchedule {
+        val minMinutes = settings("WAKE_MIN_MINUTES")?.toLongOrNull() ?: 5
+        val maxMinutes = (settings("WAKE_MAX_MINUTES")?.toLongOrNull() ?: 10).coerceAtLeast(minMinutes)
+        return WakeSchedule(minMinutes * 60_000, maxMinutes * 60_000)
+    }
+
+    /**
+     * רק Claude. Gemini כ-LLM והמודל המקומי לא בשימוש אצל אף סוכן — ו-LocalLlmClient
+     * משתמש ב-java.net.http, שאין באנדרואיד.
+     */
+    fun buildLlms(settings: (String) -> String?): Llms {
+        val anthropicKey = settings("ANTHROPIC_API_KEY")
+        if (anthropicKey == null) log.warn("אין ANTHROPIC_API_KEY — המארח לא יחשוב")
+
+        return Llms(
+            claude = anthropicKey?.let {
+                AnthropicLlmClient(
+                    apiKey = it,
+                    workspaceId = settings("ANTHROPIC_WORKSPACE_ID"),
+                    serverFallback = settings("ANTHROPIC_FALLBACKS") != "false",
+                    retry = PARTY_RETRY,
+                )
+            },
+        )
+    }
+}
