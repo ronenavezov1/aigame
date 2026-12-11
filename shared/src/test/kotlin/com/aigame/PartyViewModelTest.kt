@@ -107,7 +107,7 @@ class PartyViewModelTest {
         val stateManager = AppStateManager()
         val app = AppRepository(
             stateManager, NoBrain, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer,
-            InMemoryMemoryStore(), InMemoryVoiceprintStore(), InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
+            InMemoryMemoryStore(), InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
         )
         val viewModel = PartyViewModel(app, CoroutineScope(StandardTestDispatcher(testScheduler)))
 
@@ -136,7 +136,7 @@ class PartyViewModelTest {
         val stateManager = AppStateManager()
         val app = AppRepository(
             stateManager, NoBrain, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer,
-            InMemoryMemoryStore(), InMemoryVoiceprintStore(), InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
+            InMemoryMemoryStore(), InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
         )
         val viewModel = PartyViewModel(app, CoroutineScope(StandardTestDispatcher(testScheduler)))
 

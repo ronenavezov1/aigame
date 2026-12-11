@@ -19,8 +19,6 @@ import com.aigame.storage.ExamplesStorage
 import com.aigame.storage.FolderDataFiles
 import com.aigame.storage.MemoryStorage
 import com.aigame.storage.MemoryStore
-import com.aigame.storage.VoiceprintStorage
-import com.aigame.storage.VoiceprintStore
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -37,7 +35,6 @@ class AppServices(
     val tts: TextToSpeech,
     val recognizer: SpeakerRecognizer,
     val memoryStore: MemoryStore,
-    val voiceprintStore: VoiceprintStore,
     val files: DataFiles,
     val hostName: String,
     val wakeSchedule: WakeSchedule,
@@ -75,7 +72,6 @@ object ServiceWiring {
             tts = tts,
             recognizer = recognizer,
             memoryStore = MemoryStorage(dataDir),
-            voiceprintStore = VoiceprintStorage(dataDir),
             files = FolderDataFiles(dataDir),
             hostName = examples.style.name,
             wakeSchedule = wakeSchedule(settings),

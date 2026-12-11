@@ -9,14 +9,13 @@ import com.aigame.state.AppStateManager
 import com.aigame.state.AppStates
 import com.aigame.storage.DataFiles
 import com.aigame.storage.MemoryStore
-import com.aigame.storage.VoiceprintStore
 
 // ============================================================
 //  הרפוזיטורי שה-ViewModel מחזיק. מקבל מבחוץ את מקור האמת ואת
 //  השירותים — מוח, שמיעה, קול, טביעת קול, אחסון וקבצים. מי שבונה
 //  אותם: ServiceWiring, לפי מה שכל אפליקציה מעבירה לו.
 //
-//  ב-init בונה את הרפוזיטורים וטוען את הזיכרון ואת טביעות הקול,
+//  ב-init בונה את הרפוזיטורים וטוען את הזיכרון (עם טביעות הקול),
 //  לפי סדר השורות: כל שורה משתמשת רק במה שמעליה.
 //
 //      AppRepository
@@ -36,7 +35,6 @@ class AppRepository(
     tts: TextToSpeech,
     recognizer: SpeakerRecognizer,
     memoryStore: MemoryStore,
-    voiceprintStore: VoiceprintStore,
     files: DataFiles,
     /** השם של המארח — מ-style-examples.json. הולך למסך ולזיהוי הדיבור. */
     val hostName: String,
@@ -49,7 +47,7 @@ class AppRepository(
 
     val memory = MemoryRepository(appStateManager, memoryStore).also { it.load() }
     val speech = SpeechToTextRepository(appStateManager, stt, hostName)
-    val voiceprints = VoiceprintRepository(appStateManager, recognizer, voiceprintStore).also { it.load() }
+    val voiceprints = VoiceprintRepository(appStateManager, recognizer)
     val agent = AgentRepository(appStateManager, brain)
 
     init {

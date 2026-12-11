@@ -102,7 +102,7 @@ internal fun toUi(
     // באיתחול מקליטים רק בכפתורים של הפאנל — רווח ולחיצה על הפרצוף לא יקטעו את ההקראה.
     canTalk = voices.enrolling == null && !mic.isUnderstanding && host.phase != Phase.THINKING && host.phase != Phase.SPEAKING,
     voices = VoicesUi(
-        players = memory.players.values.map { VoiceRow(it.name, enrolled = it.name in voices.voiceprints, present = it.present) },
+        players = memory.players.values.map { VoiceRow(it.name, enrolled = it.voiceprint != null, present = it.present) },
         enrolling = voices.enrolling,
         recording = voices.enrolling != null && mic.isListening,
         processing = voices.enrolling != null && mic.isUnderstanding,

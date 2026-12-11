@@ -1,5 +1,6 @@
 package com.aigame
 
+import com.aigame.objects.Player
 import com.aigame.repository.VoiceprintRepository
 import com.aigame.repository.similarity
 import com.aigame.speech.GeminiApi
@@ -8,9 +9,7 @@ import com.aigame.speech.SherpaSpeakerRecognizer
 import com.aigame.speech.SpeechStyle
 import com.aigame.speech.SpeechVoice
 import com.aigame.state.AppStateManager
-import com.aigame.storage.VoiceprintStorage
 import kotlinx.coroutines.runBlocking
-import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,15 +35,18 @@ class LiveVoiceprintCheck {
         val tts = GeminiTextToSpeech(GeminiApi(Env.get("GOOGLE_API_KEY")!!))
         val recognizer = SherpaSpeakerRecognizer(Path.of("models/wespeaker_en_voxceleb_resnet34_LM.onnx"))
         val appStateManager = AppStateManager()
-        val voices = VoiceprintRepository(appStateManager, recognizer, VoiceprintStorage(Files.createTempDirectory("live-voice")))
+        val voices = VoiceprintRepository(appStateManager, recognizer)
 
         val players = mapOf("רוני" to SpeechVoice.PUCK, "דנה" to SpeechVoice.CHARON_PRO, "אורן" to SpeechVoice.FENRIR)
         val setup = "אני מצהיר בזאת, בפני השופט העליון של הבית, שאני כאן מרצוני החופשי, ושכל צ'ייסר חייב להישתות."
-        players.forEach { (name, voice) ->
+        val enrolled = players.mapNotNull { (name, voice) ->
             voices.startEnrollment(name)
             voices.enroll(tts.synthesize(setup, SpeechStyle(voice)))
+        }.associate { it.name to it.vector }
+        // הזיהוי שוקל רק שחקנים שנמצאים — עם הטביעות שלהם.
+        appStateManager.updateHostMemory { memory ->
+            memory.copy(players = enrolled.mapValues { (name, vector) -> Player(name, voiceprint = vector) })
         }
-        val enrolled = appStateManager.voiceprintState.value.voiceprints
         assertEquals(players.keys, enrolled.keys)
 
         val lines = mapOf("רוני" to "אני רוצה עוד בירה, בבקשה", "דנה" to "מי לקח לי את הכוס?", "אורן" to "בואו נשחק עוד סיבוב")

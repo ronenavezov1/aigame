@@ -4,6 +4,7 @@ import com.aigame.objects.HostEvent
 import com.aigame.objects.Player
 import com.aigame.process.RecordingProcess
 import com.aigame.repository.HostRepository
+import com.aigame.repository.MemoryRepository
 import com.aigame.repository.MicrophoneRepository
 import com.aigame.repository.SpeechToTextRepository
 import com.aigame.repository.VoiceprintRepository
@@ -26,11 +27,8 @@ class RecordingProcessTest {
 
     private val files = InMemoryDataFiles()
     private val appStateManager = AppStateManager()
-    private val voices = VoiceprintRepository(
-        appStateManager,
-        FakeRecognizer(mapOf(1.toByte() to floatArrayOf(1f, 0f))),
-        InMemoryVoiceprintStore(),
-    )
+    private val memory = MemoryRepository(appStateManager, InMemoryMemoryStore())
+    private val voices = VoiceprintRepository(appStateManager, FakeRecognizer(mapOf(1.toByte() to floatArrayOf(1f, 0f))))
 
     /** מה המארח שמע. */
     private fun TestScope.events(): List<HostEvent> {
@@ -42,7 +40,7 @@ class RecordingProcessTest {
     /** המיקרופון, והתהליך שמעבד את ההקלטות שלו — כבר רץ. */
     private fun TestScope.microphone(stt: SpeechToText = NoSpeechToText, files: DataFiles = this@RecordingProcessTest.files): MicrophoneRepository {
         val microphone = MicrophoneRepository(appStateManager, files)
-        RecordingProcess(backgroundScope, appStateManager, HostRepository(appStateManager), microphone, SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון"), voices).start()
+        RecordingProcess(backgroundScope, appStateManager, HostRepository(appStateManager), memory, microphone, SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון"), voices).start()
         return microphone
     }
 
@@ -64,9 +62,7 @@ class RecordingProcessTest {
 
     @Test
     fun `the host hears what was said - and who the voiceprint thinks said it`() = runTest {
-        appStateManager.updateHostMemory { it.copy(players = mapOf("רוני" to Player("רוני"))) }
-        voices.startEnrollment("רוני")
-        voices.enroll(recording(1))
+        appStateManager.updateHostMemory { it.copy(players = mapOf("רוני" to Player("רוני", voiceprint = listOf(1f, 0f)))) }
         val events = events()
         val microphone = microphone(stt = object : SpeechToText {
             override val isConfigured = true
@@ -84,6 +80,7 @@ class RecordingProcessTest {
 
     @Test
     fun `during setup the recording becomes a voiceprint - the host hears nothing`() = runTest {
+        memory.addPlayer(Player("רוני"))
         val events = events()
         val microphone = microphone()
         voices.startEnrollment("רוני")
@@ -93,7 +90,7 @@ class RecordingProcessTest {
         runCurrent()
 
         assertTrue(events.isEmpty())
-        assertEquals(setOf("רוני"), appStateManager.voiceprintState.value.voiceprints.keys)
+        assertEquals(listOf(1f, 0f), appStateManager.hostMemoryState.value.player("רוני")?.voiceprint) // נשמר על השחקן
     }
 
     @Test

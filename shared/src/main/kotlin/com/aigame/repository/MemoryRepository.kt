@@ -3,6 +3,7 @@ package com.aigame.repository
 import com.aigame.objects.Ability
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.objects.Task
 import com.aigame.state.AppStateManager
@@ -56,6 +57,40 @@ class MemoryRepository(
             })
         }
         savePlayers()
+    }
+
+    /** טביעת הקול מהאיתחול — על השחקן. השחקן נמחק בינתיים? לא קורה כלום. */
+    fun setVoiceprint(name: String, vector: List<Float>) {
+        updatePlayer(name) { it.copy(voiceprint = vector) }
+    }
+
+    /** מחיקה מהמסך: השחקן, וטביעת הקול שבתוכו. */
+    fun deletePlayer(name: String) {
+        stateManager.updateHostMemory { it.copy(players = it.players - name) }
+        savePlayers()
+    }
+
+    /**
+     * ערב חדש עם אותם אנשים: מי שהם (שם, רקע, אופי, פנייה, טביעת קול) נשאר; מה שקרה
+     * בערב — משימות, יכולות, הגרלות, מי הגיע — מתאפס. השעון מתחיל עכשיו (הטווח נשאר),
+     * והשיחה מתרוקנת. ההתעוררות הבאה: null — השעון המעורר מגריל חדשה.
+     */
+    fun newEvening() {
+        stateManager.updateHostMemory { memory ->
+            memory.copy(
+                players = memory.players.mapValues { (_, player) ->
+                    player.copy(present = false, picks = 0, tasks = emptyList(), abilities = emptyList())
+                },
+                conversation = emptyList(),
+                clock = PartyClock(
+                    startedAt = now(),
+                    wakeMinMinutes = memory.clock.wakeMinMinutes,
+                    wakeMaxMinutes = memory.clock.wakeMaxMinutes,
+                ),
+            )
+        }
+        savePlayers()
+        storage.saveClock(stateManager.hostMemoryState.value.clock)
     }
 
     /** סימון בהגדרות: הגיע הערב, או לא. */

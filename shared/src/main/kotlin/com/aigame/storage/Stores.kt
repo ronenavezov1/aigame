@@ -9,20 +9,13 @@ import com.aigame.state.HostMemoryState
 //  קבצים בתיקייה data/ (storage/). בבדיקות — בזיכרון.
 // ============================================================
 
-/** הזיכרון של המארח: שחקנים ושעון המסיבה. השיחה לא נשמרת. */
+/** הזיכרון של המארח: שחקנים (עם טביעות הקול שלהם) ושעון המסיבה. השיחה לא נשמרת. */
 interface MemoryStore {
     fun load(): HostMemoryState
 
     fun savePlayers(players: Collection<Player>)
 
     fun saveClock(clock: PartyClock)
-}
-
-/** טביעות הקול של השחקנים, לפי שם. */
-interface VoiceprintStore {
-    fun load(): Map<String, List<Float>>
-
-    fun save(voiceprints: Map<String, List<Float>>)
 }
 
 /** קבצים לפי שם יחסי — "last-recording.wav", "fillers/0.wav". */

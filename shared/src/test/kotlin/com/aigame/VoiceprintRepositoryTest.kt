@@ -2,6 +2,7 @@ package com.aigame
 
 import com.aigame.objects.Address
 import com.aigame.objects.Player
+import com.aigame.repository.MemoryRepository
 import com.aigame.repository.VoiceprintRepository
 import com.aigame.state.AppStateManager
 import kotlin.test.Test
@@ -12,8 +13,9 @@ import kotlin.test.assertTrue
 
 class VoiceprintRepositoryTest {
 
-    private val store = InMemoryVoiceprintStore()
     private val appStateManager = AppStateManager()
+    // מה ש-RecordingProcess עושה: הטביעה מהאיתחול נשמרת על השחקן.
+    private val memory = MemoryRepository(appStateManager, InMemoryMemoryStore())
 
     // שלושה קולות: רוני (1), דנה (2), ומישהו שלא עשה איתחול (3).
     private val recognizer = FakeRecognizer(
@@ -23,17 +25,19 @@ class VoiceprintRepositoryTest {
             3.toByte() to floatArrayOf(0.3f, 0.3f, 0.9f),
         )
     )
-    private val voices = VoiceprintRepository(appStateManager, recognizer, store)
+    private val voices = VoiceprintRepository(appStateManager, recognizer)
 
     init {
         // זיהוי שוקל רק מי שהגיע.
         appStateManager.updateHostMemory { it.copy(players = listOf("רוני", "דנה", "אורן").associateWith(::Player)) }
     }
 
-    private fun enroll(name: String, who: Int) {
+    private fun enroll(name: String, who: Int, voices: VoiceprintRepository = this.voices) {
         voices.startEnrollment(name)
-        voices.enroll(recording(who))
+        voices.enroll(recording(who))?.let { memory.setVoiceprint(it.name, it.vector) }
     }
+
+    private fun voiceprintOf(name: String) = appStateManager.hostMemoryState.value.player(name)?.voiceprint
 
     @Test
     fun `players who did the setup are recognized - a stranger is not`() {
@@ -50,9 +54,9 @@ class VoiceprintRepositoryTest {
         val similar = FakeRecognizer(
             mapOf(1.toByte() to floatArrayOf(1f, 0f, 0f), 4.toByte() to floatArrayOf(0.95f, 0.31f, 0f))
         )
-        val close = VoiceprintRepository(appStateManager, similar, store)
-        close.startEnrollment("רוני"); close.enroll(recording(1))
-        close.startEnrollment("אורן"); close.enroll(recording(4))
+        val close = VoiceprintRepository(appStateManager, similar)
+        enroll("רוני", 1, close)
+        enroll("אורן", 4, close)
 
         val guess = close.identify(recording(1, seconds = 1))
         assertEquals("רוני", guess?.name)
@@ -62,7 +66,7 @@ class VoiceprintRepositoryTest {
     @Test
     fun `a player who did not come is not recognized - even with a voiceprint`() {
         enroll("רוני", 1)
-        appStateManager.updateHostMemory { it.copy(players = it.players + ("רוני" to Player("רוני", present = false))) }
+        appStateManager.updateHostMemory { it.copy(players = it.players + ("רוני" to it.players.getValue("רוני").copy(present = false))) }
 
         assertNull(voices.identify(recording(1, seconds = 1)))
     }
@@ -71,12 +75,11 @@ class VoiceprintRepositoryTest {
     fun `an unknown woman's voice is the only woman here without a voiceprint`() {
         // רוני עשה איתחול, קרן לא רצתה. WAV אמיתי מתחיל ב-'R' — קול שלא דומה לאף אחד.
         val unknown = FakeRecognizer(mapOf(1.toByte() to floatArrayOf(1f, 0f, 0f), 'R'.code.toByte() to floatArrayOf(0.3f, 0.3f, 0.9f)))
-        val voices = VoiceprintRepository(appStateManager, unknown, store)
+        val voices = VoiceprintRepository(appStateManager, unknown)
         appStateManager.updateHostMemory {
             it.copy(players = mapOf("רוני" to Player("רוני", address = Address.MALE), "קרן" to Player("קרן", address = Address.FEMALE)))
         }
-        voices.startEnrollment("רוני")
-        voices.enroll(recording(1))
+        enroll("רוני", 1, voices)
 
         val woman = voices.identify(voiceLike(210.0))
         assertEquals("קרן", woman?.name)
@@ -93,7 +96,7 @@ class VoiceprintRepositoryTest {
         val state = appStateManager.voiceprintState.value
         assertEquals("רוני", state.enrolling)
         assertNotNull(state.problem)
-        assertTrue(state.voiceprints.isEmpty())
+        assertNull(voiceprintOf("רוני"))
     }
 
     @Test
@@ -104,7 +107,7 @@ class VoiceprintRepositoryTest {
         val state = appStateManager.voiceprintState.value
         assertEquals("רוני", state.enrolling)
         assertNotNull(state.problem)
-        assertTrue(state.voiceprints.isEmpty())
+        assertNull(voiceprintOf("רוני"))
     }
 
     @Test
@@ -112,18 +115,9 @@ class VoiceprintRepositoryTest {
         enroll("רוני", 1)
         voices.startEnrollment("רוני")
         voices.cancelEnrollment()
-        assertEquals(listOf(1f, 0f, 0f), appStateManager.voiceprintState.value.voiceprints["רוני"])
+        assertEquals(listOf(1f, 0f, 0f), voiceprintOf("רוני"))
 
         enroll("רוני", 2) // מיקרופון חדש
-        assertEquals(listOf(0f, 1f, 0f), appStateManager.voiceprintState.value.voiceprints["רוני"])
-    }
-
-    @Test
-    fun `voiceprints survive a restart`() {
-        enroll("רוני", 1)
-
-        val restarted = AppStateManager()
-        VoiceprintRepository(restarted, recognizer, store).load()
-        assertEquals(setOf("רוני"), restarted.voiceprintState.value.voiceprints.keys)
+        assertEquals(listOf(0f, 1f, 0f), voiceprintOf("רוני"))
     }
 }

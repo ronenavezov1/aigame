@@ -7,7 +7,6 @@ import com.aigame.objects.Player
 import com.aigame.objects.SpeakerGuess
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.AppStateManager
-import com.aigame.storage.VoiceprintStore
 import com.aigame.util.fixed
 import org.slf4j.LoggerFactory
 import kotlin.math.sqrt
@@ -29,26 +28,28 @@ private const val MIN_ENROLL_BYTES = 4 * 16_000 * 2
 //  טביעות הקול: איתחול לכל שחקן, וזיהוי מי מדבר.
 //
 //    startEnrollment(שם)   המסך מבקש מהשחקן להקריא טקסט
-//    enroll(הקלטה)         ההקלטה הזו הופכת לטביעה שלו — ל-state ולקובץ
+//    enroll(הקלטה)         ההקלטה הזו הופכת לטביעה שלו — ומוחזרת. לשחקן
+//                          היא נשמרת ב-MemoryRepository (RecordingProcess מחבר)
 //    identify(הקלטה)       מי מהרשומים הכי קרוב, אם מספיק קרוב — ואם אף
 //                          אחד, אולי בדרך השלילה (אישה/גבר, בלי טביעה)
+//
+//  הטביעות עצמן — בתוך השחקנים (Player.voiceprint), ב-hostMemoryState.
 // ============================================================
+
+/** איתחול שהצליח: של מי, והטביעה. */
+data class Enrolled(val name: String, val vector: List<Float>)
 
 class VoiceprintRepository(
     private val stateManager: AppStateManager,
     private val recognizer: SpeakerRecognizer,
-    private val storage: VoiceprintStore,
 ) {
-    /** בהדלקה: הטביעות מהקובץ נכנסות ל-state. */
-    fun load() = stateManager.updateVoiceprint { it.copy(voiceprints = storage.load()) }
-
     fun startEnrollment(name: String) = stateManager.updateVoiceprint { it.copy(enrolling = name, problem = null) }
 
     fun cancelEnrollment() = stateManager.updateVoiceprint { it.copy(enrolling = null, problem = null) }
 
-    /** ההקלטה של מי שעושה עכשיו איתחול. נכשל — נשאר באיתחול, עם הסבר למסך. */
-    fun enroll(wav: ByteArray) {
-        val name = stateManager.voiceprintState.value.enrolling ?: return
+    /** ההקלטה של מי שעושה עכשיו איתחול. הצליח — הטביעה; נכשל — null, ונשאר באיתחול עם הסבר למסך. */
+    fun enroll(wav: ByteArray): Enrolled? {
+        val name = stateManager.voiceprintState.value.enrolling ?: return null
         if (wav.size < MIN_ENROLL_BYTES) {
             val seconds = fixed(wav.size / (16_000 * 2.0), 1)
             return problem(name, "ההקלטה קצרה מדי ($seconds שניות) — צריך להקריא את כל הטקסט, לפחות 4 שניות.")
@@ -59,18 +60,16 @@ class VoiceprintRepository(
         }
         val vector = voiceprintOf(wav) ?: return problem(name, "לא הצלחתי להפיק טביעת קול. נסה שוב, קרוב יותר למיקרופון.")
 
-        stateManager.updateVoiceprint {
-            it.copy(voiceprints = it.voiceprints + (name to vector.toList()), enrolling = null, problem = null)
-        }
-        storage.save(stateManager.voiceprintState.value.voiceprints)
-        log.info("טביעת קול נשמרה: {}", name)
+        stateManager.updateVoiceprint { it.copy(enrolling = null, problem = null) }
+        log.info("טביעת קול הופקה: {}", name)
+        return Enrolled(name, vector.toList())
     }
 
     /** מי מדבר בהקלטה — או null אם אף אחד מהרשומים שהגיעו לא מספיק קרוב. */
     fun identify(wav: ByteArray): SpeakerGuess? {
         // רק מי שהגיע: פחות קולות להשוות — פחות טעויות.
         val here = stateManager.hostMemoryState.value.present
-        val voiceprints = stateManager.voiceprintState.value.voiceprints.filterKeys { name -> here.any { it.name == name } }
+        val voiceprints = here.mapNotNull { player -> player.voiceprint?.let { player.name to it } }.toMap()
         val vector = if (voiceprints.isEmpty()) null else voiceprintOf(wav)
 
         if (vector != null) {
@@ -114,9 +113,10 @@ class VoiceprintRepository(
         null
     }
 
-    private fun problem(name: String, text: String) {
+    private fun problem(name: String, text: String): Enrolled? {
         log.warn("איתחול של {} לא נשמר: {}", name, text)
         stateManager.updateVoiceprint { it.copy(problem = text) }
+        return null
     }
 }
 

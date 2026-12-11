@@ -55,7 +55,7 @@ fun main() {
     val services = AiWiring.build()
     val app = AppRepository(
         stateManager, services.brain, services.stt, services.tts, services.recognizer,
-        services.memoryStore, services.voiceprintStore, services.files, services.hostName, services.wakeSchedule,
+        services.memoryStore, services.files, services.hostName, services.wakeSchedule,
     )
 
     // התהליכים, לפי סדר ההפעלה: מי שמאזין לפני מי ששולח. SupervisorJob: תהליך
@@ -64,7 +64,7 @@ fun main() {
     val schedule = app.defaultWake
     val processes = listOf(
         HostProcess(processScope, stateManager, app.host, app.agent, app.memory, app.voice, app.fillers),
-        RecordingProcess(processScope, stateManager, app.host, app.microphone, app.speech, app.voiceprints),
+        RecordingProcess(processScope, stateManager, app.host, app.memory, app.microphone, app.speech, app.voiceprints),
         WakeUpProcess(processScope, stateManager, app.host, app.memory, schedule),
     )
     processes.forEach { it.start() }

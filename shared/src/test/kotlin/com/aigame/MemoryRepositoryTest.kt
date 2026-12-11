@@ -1,10 +1,14 @@
 package com.aigame
 
+import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.PartyClock
+import com.aigame.objects.Player
 import com.aigame.repository.MemoryRepository
 import com.aigame.state.AppStateManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class MemoryRepositoryTest {
 
@@ -46,6 +50,54 @@ class MemoryRepositoryTest {
 
         memory.setWakeRange(6, 2)
         assertEquals(6 to 6, store.load().clock.let { it.wakeMinMinutes to it.wakeMaxMinutes })
+    }
+
+    @Test
+    fun `a voiceprint is saved on its player`() {
+        memory.addPlayer(Player("דנה"))
+        memory.setVoiceprint("דנה", listOf(1f, 2f))
+        assertEquals(listOf(1f, 2f), appStateManager.hostMemoryState.value.player("דנה")?.voiceprint)
+        assertEquals(listOf(1f, 2f), store.load().players.getValue("דנה").voiceprint) // נשמר
+
+        memory.setVoiceprint("אין כזה", listOf(3f)) // נמחק באמצע איתחול — לא קורה כלום
+        assertEquals(setOf("דנה"), store.load().players.keys)
+    }
+
+    @Test
+    fun `deleting a player removes them and their voiceprint`() {
+        memory.addPlayer(Player("דנה"))
+        memory.setVoiceprint("דנה", listOf(1f))
+        memory.addPlayer(Player("רוני"))
+
+        memory.deletePlayer("דנה")
+
+        assertEquals(setOf("רוני"), appStateManager.hostMemoryState.value.players.keys)
+        assertEquals(setOf("רוני"), store.load().players.keys)
+    }
+
+    @Test
+    fun `a new evening keeps who they are and clears the evening`() {
+        val dana = Player(
+            "דנה", present = true, background = "חוגגת", character = "שובבה", address = Address.FEMALE,
+            picks = 3, tasks = listOf("לשיר"), abilities = listOf("חסינות"), voiceprint = listOf(1f),
+        )
+        appStateManager.updateHostMemory {
+            it.copy(
+                players = mapOf("דנה" to dana),
+                conversation = listOf(line("שלום", at = 0)),
+                clock = PartyClock(startedAt = 1, nextWakeAt = 99, wakeCount = 4, wakeMinMinutes = 2, wakeMaxMinutes = 5),
+            )
+        }
+        now = 50_000
+
+        memory.newEvening()
+
+        val after = appStateManager.hostMemoryState.value
+        assertEquals(dana.copy(present = false, picks = 0, tasks = emptyList(), abilities = emptyList()), after.players.getValue("דנה"))
+        assertEquals(PartyClock(startedAt = 50_000, wakeMinMinutes = 2, wakeMaxMinutes = 5), after.clock)
+        assertTrue(after.conversation.isEmpty())
+        assertEquals(after.players, store.load().players) // נשמר
+        assertEquals(after.clock, store.load().clock)
     }
 
     private fun line(text: String, at: Long) = ConversationLine(ConversationLine.USER, text, at)

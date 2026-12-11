@@ -2,6 +2,7 @@ package com.aigame.process
 
 import com.aigame.audio.pcmSamples
 import com.aigame.repository.HostRepository
+import com.aigame.repository.MemoryRepository
 import com.aigame.repository.MicrophoneRepository
 import com.aigame.repository.SpeechToTextRepository
 import com.aigame.repository.VoiceprintRepository
@@ -29,6 +30,7 @@ class RecordingProcess(
     scope: CoroutineScope,
     private val states: AppStates,
     private val host: HostRepository,
+    private val memory: MemoryRepository,
     private val microphone: MicrophoneRepository,
     private val speech: SpeechToTextRepository,
     private val voiceprints: VoiceprintRepository,
@@ -55,7 +57,11 @@ class RecordingProcess(
 
     private suspend fun understand(wav: ByteArray) {
         microphone.inspect(wav)
-        if (states.voiceprintState.value.enrolling != null) return voiceprints.enroll(wav)
+        // באמצע איתחול: ההקלטה היא טביעת הקול של השחקן — נשמרת עליו, והמארח לא שומע.
+        if (states.voiceprintState.value.enrolling != null) {
+            voiceprints.enroll(wav)?.let { memory.setVoiceprint(it.name, it.vector) }
+            return
+        }
 
         val speaker = voiceprints.identify(wav)
         val text = speech.transcribe(wav)

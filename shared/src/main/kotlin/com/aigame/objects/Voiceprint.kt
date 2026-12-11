@@ -3,8 +3,8 @@ package com.aigame.objects
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// טביעת הקול של שחקן: רשימת מספרים שהמודל מפיק מההקלטה שלו.
-// נשמרת ב-voices.json, ולכן כל שחקן עושה איתחול פעם אחת.
+// הפורמט הישן של voices.json — נקרא פעם אחת, כשהטביעות עוברות לתוך players.json
+// (MemoryStorage). היום טביעת הקול היא Player.voiceprint.
 @Serializable
 data class Voiceprint(
     @SerialName("שם") val name: String,

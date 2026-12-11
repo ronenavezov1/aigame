@@ -6,7 +6,6 @@ import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.HostMemoryState
 import com.aigame.storage.DataFiles
 import com.aigame.storage.MemoryStore
-import com.aigame.storage.VoiceprintStore
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import javax.sound.sampled.AudioFileFormat
@@ -60,15 +59,6 @@ class InMemoryMemoryStore(var players: Collection<Player> = emptyList(), var clo
 
     override fun saveClock(clock: PartyClock) {
         this.clock = clock
-    }
-}
-
-/** טביעות הקול "על הדיסק" — בזיכרון. */
-class InMemoryVoiceprintStore(var saved: Map<String, List<Float>> = emptyMap()) : VoiceprintStore {
-    override fun load() = saved
-
-    override fun save(voiceprints: Map<String, List<Float>>) {
-        saved = voiceprints
     }
 }
 

@@ -20,6 +20,9 @@ data class Player(
     @SerialName("משימות") val tasks: List<String> = emptyList(),
     // יכולות מיוחדות שזכה בהן (Ability, בעברית). כל אחת — שימוש אחד.
     @SerialName("יכולות") val abilities: List<String> = emptyList(),
+    // טביעת הקול מהאיתחול: רשימת מספרים שהמודל מפיק מההקלטה. null = עוד לא עשה איתחול.
+    // כאן, בתוך השחקן — מחיקת שחקן מוחקת גם את הקול שלו.
+    @SerialName("טביעת קול") val voiceprint: List<Float>? = null,
 )
 
 // איך פונים אליו בעברית. בלי זה המארח מנחש לפי השם, ומנחש לא נכון.
