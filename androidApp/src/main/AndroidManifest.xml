@@ -11,13 +11,15 @@
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <!--
-            נעול לרוחב. configChanges: מקלדת שמתחברת, מצב לילה, גודל גופן — לא בונים את
-            ה-Activity מחדש, אחרת השיחה מתאפסת והתהליכים רצים פעמיים.
+            מסתובב לפי הגדרות הסיבוב של אנדרואיד (fullUser): סיבוב אוטומטי דלוק — לכל
+            ארבעת הכיוונים; כבוי — נשאר כמו שנבחר בטאבלט.
+            configChanges: סיבוב, מקלדת שמתחברת, מצב לילה, גודל גופן — לא בונים את
+            ה-Activity מחדש, אחרת השיחה מתאפסת והתהליכים רצים פעמיים. המסך רק מסתדר מחדש.
         -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="landscape"
+            android:screenOrientation="fullUser"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
