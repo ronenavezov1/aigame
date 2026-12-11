@@ -67,7 +67,7 @@ class AppRepository(appStateManager: AppStateManager) : AutoCloseable {
     private val recognizer = speakerRecognizer(Path.of(Env.get("VOICEPRINT_MODEL", "models/wespeaker_en_voxceleb_resnet34_LM.onnx")))
     val voiceprints = VoiceprintRepository(appStateManager, recognizer, VoiceprintStorage(dataDir)).also { it.load() }
 
-    private val agent = AgentRepository(appStateManager, memory)
+    private val agent = AgentRepository(appStateManager)
 
     init {
         appStateManager.updateEnvironment {

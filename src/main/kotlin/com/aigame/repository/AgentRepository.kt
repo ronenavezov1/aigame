@@ -7,17 +7,13 @@ import com.aiagent.lib.llm.LlmSendException
 import com.aiagent.lib.llm.LocalLlmClient
 import com.aiagent.lib.llm.RetryPolicy
 import com.aigame.Env
-import com.aigame.objects.Ability
 import com.aigame.objects.HostExamples
-import com.aigame.objects.Player
-import com.aigame.objects.Task
 import com.aigame.orchestrator.HostInput
 import com.aigame.orchestrator.HostOrchestrator
 import com.aigame.orchestrator.HostOrchestratorContext
 import com.aigame.orchestrator.HostOutput
 import com.aigame.orchestrator.Llms
 import com.aigame.state.AppStateManager
-import com.aigame.state.HostMemoryState
 import com.aigame.storage.ExamplesStorage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -34,36 +30,26 @@ private const val REFUSED = "על זה אני מדלג. מישהו אחר?"
 // במסיבה עדיף להיכשל מהר ולהגיד משהו: ניסיון חוזר אחד, אחרי שנייה.
 private val PARTY_RETRY = RetryPolicy(maxAttempts = 2, firstDelayMs = 1_000)
 
-// המוח: מחזיק את כל ה-LLM-ים, מפעיל את הסוכן (HostOrchestrator), ותמיד מחזיר פלט.
-// כשהמוח לא עונה, המארח עדיין אומר משהו — עדיף "המוח שלי נתקע" מאשר פרצוף קפוא.
+// המוח: מחזיק את כל ה-LLM-ים ואת הדוגמאות, מפעיל את הסוכן (HostOrchestrator),
+// ותמיד מחזיר פלט. כשהמוח לא עונה, המארח עדיין אומר משהו — עדיף "המוח שלי
+// נתקע" מאשר פרצוף קפוא.
 //
-// הוא גם ה-context של הסוכן: הזיכרון מה-state, הדוגמאות מהקבצים, ושחקן ומשימה
-// נכתבים דרך MemoryRepository.
+// את ה-context של הסוכן — הזיכרון, ואיפה הוא רושם שחקנים ומשימות — מקבלים
+// מבחוץ. מי שמחבר אותו לזיכרון הוא המארח, לא המוח.
 class AgentRepository(
     private val stateManager: AppStateManager,
-    private val memoryRepository: MemoryRepository,
-    override val llms: Llms = buildLlms(),
-    override val examples: HostExamples = ExamplesStorage.load(),
-) : HostOrchestratorContext {
-
-    override val memory: HostMemoryState get() = stateManager.hostMemoryState.value
-
-    override fun addPlayer(player: Player) = memoryRepository.addPlayer(player)
-
-    override fun addTask(task: Task) = memoryRepository.addTask(task)
-
-    override fun grantAbility(player: String, ability: Ability) = memoryRepository.grantAbility(player, ability)
-
-    override fun useAbility(player: String, ability: Ability) = memoryRepository.useAbility(player, ability)
+    val llms: Llms = buildLlms(),
+    val examples: HostExamples = ExamplesStorage.load(),
+) {
 
     /** המארח רץ על Claude — בלעדיו אין מוח. */
     val isConfigured: Boolean get() = llms.claude != null
 
-    suspend fun think(input: HostInput): HostOutput {
+    suspend fun think(input: HostInput, context: HostOrchestratorContext): HostOutput {
         if (!isConfigured) return HostOutput(NO_BRAIN)
 
         return try {
-            HostOrchestrator(this).run(input)
+            HostOrchestrator(context).run(input)
                 .also { stateManager.updateEnvironment { it.copy(brainError = null) } }
         } catch (e: TimeoutCancellationException) {
             // ה-timeout של הסוכן עצמו, לא ביטול של הסקופ — זה עובר הלאה.
@@ -80,10 +66,10 @@ class AgentRepository(
     }
 
     /** מנתח השחקנים: מעדכן רקע ואופי של מי שדיבר. רץ ברקע — כישלון רק נרשם ביומן. */
-    suspend fun profile(name: String) {
+    suspend fun profile(name: String, context: HostOrchestratorContext) {
         if (!isConfigured) return
         try {
-            HostOrchestrator(this).profile(name)
+            HostOrchestrator(context).profile(name)
         } catch (e: TimeoutCancellationException) {
             log.warn("מנתח השחקנים לא סיים בזמן ({})", name)
         } catch (e: CancellationException) {

@@ -144,7 +144,7 @@ class TestParty(
 
     init {
         val memoryRepository = MemoryRepository(appStateManager, MemoryStorage(dir)).also { it.load() }
-        val agent = AgentRepository(appStateManager, memoryRepository, Llms(claude = llm))
+        val agent = AgentRepository(appStateManager, Llms(claude = llm))
         appStateManager.updateEnvironment { it.copy(isBrainConfigured = agent.isConfigured) }
         val voice = VoiceRepository(NoTextToSpeech)
         host = HostRepository(appStateManager, agent, memoryRepository, voice, fillers, scope, Random(7)).also { it.start() }

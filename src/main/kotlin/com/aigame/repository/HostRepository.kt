@@ -1,11 +1,15 @@
 package com.aigame.repository
 
+import com.aigame.objects.Ability
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostEvent
 import com.aigame.objects.Player
+import com.aigame.objects.Task
 import com.aigame.orchestrator.HostInput
+import com.aigame.orchestrator.HostOrchestratorContext
 import com.aigame.orchestrator.HostOutput
 import com.aigame.state.AppStateManager
+import com.aigame.state.AppStates
 import com.aigame.state.Expression
 import com.aigame.state.Phase
 import com.aigame.state.Utterance
@@ -54,6 +58,9 @@ class HostRepository(
     private val scope: CoroutineScope,
     private val random: Random = Random.Default,
 ) {
+
+    // מה שהסוכן מקבל: ה-LLM-ים מהמוח, והזיכרון — לקריאה מה-state, לכתיבה דרך MemoryRepository.
+    private val context = HostAgentContext(stateManager, agent, memory)
 
     fun start() {
         // UNDISPATCHED: נרשם ל-events.hostEvents כבר עכשיו, כדי שאירוע ראשון לא יפוספס.
@@ -128,7 +135,7 @@ class HostRepository(
         memory.forgetOldConversation()
         val output = coroutineScope {
             stateManager.updateHost { it.copy(phase = Phase.THINKING, subtitle = null) }
-            val thinking = async { agent.think(input) }
+            val thinking = async { agent.think(input, context) }
             // אורח מחכה: בזמן שהמוח חושב — משפט המתנה מוקלט מראש, במקום שקט.
             if (input is HostInput.Heard) fillers.pick()?.let { filler ->
                 say(HostOutput(filler.text), recorded = filler.audio)
@@ -141,7 +148,7 @@ class HostRepository(
         memory.addConversation(line, ConversationLine(ConversationLine.AGENT, output.speech))
 
         // דיבר שחקן מזוהה: מנתח השחקנים מעדכן את הכרטיס שלו — ברקע, בלי לעכב את התשובה.
-        if (stateManager.hostMemoryState.value.player(line.who) != null) scope.launch { agent.profile(line.who) }
+        if (stateManager.hostMemoryState.value.player(line.who) != null) scope.launch { agent.profile(line.who, context) }
         say(output)
     }
 
@@ -203,4 +210,26 @@ class HostRepository(
                 }
             }
     }
+}
+
+/**
+ * ה-context של הסוכן: מחבר את המוח (LLM-ים ודוגמאות) לזיכרון. הזיכרון תמיד
+ * העדכני מה-state; כל מה שהסוכן רושם עובר דרך MemoryRepository — ל-state ולקובץ.
+ */
+private class HostAgentContext(
+    private val states: AppStates,
+    agent: AgentRepository,
+    private val memoryRepository: MemoryRepository,
+) : HostOrchestratorContext {
+    override val llms = agent.llms
+    override val examples = agent.examples
+    override val memory get() = states.hostMemoryState.value
+
+    override fun addPlayer(player: Player) = memoryRepository.addPlayer(player)
+
+    override fun addTask(task: Task) = memoryRepository.addTask(task)
+
+    override fun grantAbility(player: String, ability: Ability) = memoryRepository.grantAbility(player, ability)
+
+    override fun useAbility(player: String, ability: Ability) = memoryRepository.useAbility(player, ability)
 }

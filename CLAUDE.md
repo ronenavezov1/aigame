@@ -72,6 +72,5 @@
 הקוד בסידור. עד שזה נגמר — לא להעתיק מכאן דפוסים. כשהרשימה מתרוקנת, למחוק את הפרק.
 
 - `HostRepository` — מריץ לולאות (`start`). יהפוך ל-`HostProcess`.
-- `AgentRepository` — קורא ל-`MemoryRepository`. ה-context של הסוכן יורכב ב-`HostProcess`.
 - `AppRepository` — מחזיק scope ומפעיל תהליכים. ההפעלה עוברת ל-`Main`.
 - `README.md` — פרק הארכיטקטורה לא מעודכן.

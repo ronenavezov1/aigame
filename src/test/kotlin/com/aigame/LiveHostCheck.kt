@@ -43,7 +43,7 @@ class LiveHostCheck {
             val appStateManager = AppStateManager()
             val dir = Files.createTempDirectory("live-host")
             val memory = MemoryRepository(appStateManager, MemoryStorage(dir)).also { it.load() }
-            val agent = AgentRepository(appStateManager, memory)
+            val agent = AgentRepository(appStateManager)
             check(agent.isConfigured) { "אין ANTHROPIC_API_KEY ב-.env" }
             val voice = VoiceRepository(NoTextToSpeech)
             val fillers = FillerRepository(NoTextToSpeech, dir.resolve("fillers"))
