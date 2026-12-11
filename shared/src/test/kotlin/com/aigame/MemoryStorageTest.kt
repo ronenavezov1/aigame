@@ -1,6 +1,7 @@
 package com.aigame
 
 import com.aigame.objects.Address
+import com.aigame.objects.Moment
 import com.aigame.objects.Player
 import com.aigame.objects.WakeSchedule
 import com.aigame.storage.MemoryStorage
@@ -47,6 +48,15 @@ class MemoryStorageTest {
 
         assertEquals(listOf(1f, 2f), MemoryStorage(dir).load().players.getValue("דנה").voiceprint)
         assertTrue("\"טביעת קול\"" in Files.readString(dir.resolve("players.json")))
+    }
+
+    @Test
+    fun `moments come back after a restart`() {
+        MemoryStorage(dir).saveMoments(listOf(Moment(at = 1_000L, what = "דנה שברה כוס")))
+
+        assertEquals(listOf(Moment(1_000L, "דנה שברה כוס")), MemoryStorage(dir).load().moments)
+        val file = Files.readString(dir.resolve("moments.json"))
+        assertTrue("\"שעה\"" in file && "\"מקרה\"" in file, file)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.aigame.state
 
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 
@@ -9,10 +10,12 @@ import com.aigame.objects.Player
 //   players       מה שהוא יודע על כל אחד: רקע, אופי, ומשימות שקיבל — נשמר לקובץ
 //   conversation  רק רבע השעה האחרונה, רק בזיכרון — מה שנאמר לפני כן כבר לא רלוונטי
 //   clock         השעון של המסיבה — נשמר לקובץ
+//   moments       רגעים מהערב: שעה ומקרה — נשמר לקובץ, ומתרוקן בערב חדש
 data class HostMemoryState(
     val players: Map<String, Player> = emptyMap(), // לפי שם
     val conversation: List<ConversationLine> = emptyList(),
     val clock: PartyClock = PartyClock(),
+    val moments: List<Moment> = emptyList(),
 ) {
     /** מי שהגיע הערב. */
     val present: List<Player> get() = players.values.filter { it.present }

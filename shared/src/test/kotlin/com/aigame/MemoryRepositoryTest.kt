@@ -2,6 +2,7 @@ package com.aigame
 
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.repository.MemoryRepository
@@ -53,6 +54,16 @@ class MemoryRepositoryTest {
     }
 
     @Test
+    fun `a moment is logged with the time and saved`() {
+        now = 5_000
+        memory.addMoment("  דנה שברה כוס  ")
+        memory.addMoment("   ") // ריק — לא נרשם
+
+        assertEquals(listOf(Moment(5_000, "דנה שברה כוס")), appStateManager.hostMemoryState.value.moments)
+        assertEquals(listOf(Moment(5_000, "דנה שברה כוס")), store.load().moments) // נשמר
+    }
+
+    @Test
     fun `a voiceprint is saved on its player`() {
         memory.addPlayer(Player("דנה"))
         memory.setVoiceprint("דנה", listOf(1f, 2f))
@@ -85,6 +96,7 @@ class MemoryRepositoryTest {
             it.copy(
                 players = mapOf("דנה" to dana),
                 conversation = listOf(line("שלום", at = 0)),
+                moments = listOf(Moment(0, "רוני הרים כוסית")),
                 clock = PartyClock(startedAt = 1, nextWakeAt = 99, wakeCount = 4, wakeMinMinutes = 2, wakeMaxMinutes = 5),
             )
         }
@@ -96,6 +108,8 @@ class MemoryRepositoryTest {
         assertEquals(dana.copy(present = false, picks = 0, tasks = emptyList(), abilities = emptyList()), after.players.getValue("דנה"))
         assertEquals(PartyClock(startedAt = 50_000, wakeMinMinutes = 2, wakeMaxMinutes = 5), after.clock)
         assertTrue(after.conversation.isEmpty())
+        assertTrue(after.moments.isEmpty()) // הרגעים של הערב הקודם — לא של הערב הזה
+        assertTrue(store.load().moments.isEmpty())
         assertEquals(after.players, store.load().players) // נשמר
         assertEquals(after.clock, store.load().clock)
     }

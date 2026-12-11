@@ -4,6 +4,7 @@ import com.aigame.brain.AgentMemory
 import com.aigame.brain.Brain
 import com.aigame.brain.HostInput
 import com.aigame.brain.HostOutput
+import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.WakeSchedule
 import com.aigame.repository.AppRepository
@@ -60,8 +61,12 @@ fun voiceLike(hz: Double, seconds: Double = 2.0, rate: Int = 16_000, volume: Dou
 }
 
 /** הזיכרון "על הדיסק" — בזיכרון. [load] מחזיר את מה שנשמר אחרון, כמו הפעלה מחדש. */
-class InMemoryMemoryStore(var players: Collection<Player> = emptyList(), var clock: PartyClock = PartyClock()) : MemoryStore {
-    override fun load() = HostMemoryState(players = players.associateBy { it.name }, clock = clock)
+class InMemoryMemoryStore(
+    var players: Collection<Player> = emptyList(),
+    var clock: PartyClock = PartyClock(),
+    var moments: List<Moment> = emptyList(),
+) : MemoryStore {
+    override fun load() = HostMemoryState(players = players.associateBy { it.name }, clock = clock, moments = moments)
 
     override fun savePlayers(players: Collection<Player>) {
         this.players = players.toList()
@@ -69,6 +74,10 @@ class InMemoryMemoryStore(var players: Collection<Player> = emptyList(), var clo
 
     override fun saveClock(clock: PartyClock) {
         this.clock = clock
+    }
+
+    override fun saveMoments(moments: List<Moment>) {
+        this.moments = moments
     }
 }
 

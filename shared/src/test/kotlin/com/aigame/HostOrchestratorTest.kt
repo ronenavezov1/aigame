@@ -6,6 +6,7 @@ import com.aiagent.lib.llm.LlmResponse
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostExamples
+import com.aigame.objects.Moment
 import com.aigame.objects.Player
 import com.aigame.objects.SpeakerGuess
 import com.aigame.objects.StyleExamples
@@ -85,6 +86,18 @@ class HostOrchestratorTest {
         assertTrue("דנה (פנייה: נקבה)" in input, input)
         assertTrue("אופי, לפי מה שראית: תחרותית" in input, input)
         assertTrue("משימות שנתת: לשיר" in input, input)
+    }
+
+    @Test
+    fun `the host sees tonight's moments with their time - to bring them up`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "שלום") }
+        val at = java.time.LocalDate.now().atTime(21, 40).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val memory = HostMemoryState(moments = listOf(Moment(at, "דנה נשבעה שהיא כבר לא שותה")))
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), memory)).run(HostInput.Heard("היי"))
+
+        val input = (llm.seen.single().single() as AgentHistory.UserInput).text
+        assertTrue("[21:40] דנה נשבעה שהיא כבר לא שותה" in input, input)
     }
 
     @Test

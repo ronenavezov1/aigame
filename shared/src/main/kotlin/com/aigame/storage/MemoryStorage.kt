@@ -1,5 +1,6 @@
 package com.aigame.storage
 
+import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.state.HostMemoryState
@@ -14,6 +15,7 @@ private val log = LoggerFactory.getLogger("MemoryStorage")
 //
 //      players.json   כל השחקנים, עם הרקע, האופי, המשימות וטביעת הקול
 //      party.json     השעון: התחלה, ההתעוררות הבאה, כמה היו, הטווח
+//      moments.json   רגעים מהערב: שעה ומקרה
 //
 //  הקבצים הם מצב התחלה וגיבוי. בזמן ריצה הזיכרון הוא ב-state.
 //  השיחה לא נשמרת: היא רק רבע השעה האחרונה, ואחרי הפעלה מחדש
@@ -24,12 +26,14 @@ class MemoryStorage(dataDir: Path) : MemoryStore {
 
     private val players = FileStore(dataDir.resolve("players.json"), ListSerializer(Player.serializer()))
     private val clock = FileStore(dataDir.resolve("party.json"), PartyClock.serializer())
+    private val moments = FileStore(dataDir.resolve("moments.json"), ListSerializer(Moment.serializer()))
 
     override fun load(): HostMemoryState {
         val memory = HostMemoryState(
             players = loadPlayers(),
             // אין שעון: המסיבה מתחילה עכשיו — ונכתב מיד, אחרת כל הדלקה תתחיל אותה מחדש.
             clock = clock.read() ?: PartyClock().also(clock::write),
+            moments = moments.read().orEmpty(),
         )
         log.info("הזיכרון נטען: {} שחקנים", memory.players.size)
         return memory
@@ -48,4 +52,6 @@ class MemoryStorage(dataDir: Path) : MemoryStore {
     override fun savePlayers(players: Collection<Player>) = this.players.write(players.toList())
 
     override fun saveClock(clock: PartyClock) = this.clock.write(clock)
+
+    override fun saveMoments(moments: List<Moment>) = this.moments.write(moments)
 }

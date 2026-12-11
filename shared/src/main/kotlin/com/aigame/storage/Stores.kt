@@ -1,5 +1,6 @@
 package com.aigame.storage
 
+import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.state.HostMemoryState
@@ -9,13 +10,15 @@ import com.aigame.state.HostMemoryState
 //  קבצים בתיקייה data/ (storage/). בבדיקות — בזיכרון.
 // ============================================================
 
-/** הזיכרון של המארח: שחקנים (עם טביעות הקול שלהם) ושעון המסיבה. השיחה לא נשמרת. */
+/** הזיכרון של המארח: שחקנים (עם טביעות הקול שלהם), שעון המסיבה, ורגעים מהערב. השיחה לא נשמרת. */
 interface MemoryStore {
     fun load(): HostMemoryState
 
     fun savePlayers(players: Collection<Player>)
 
     fun saveClock(clock: PartyClock)
+
+    fun saveMoments(moments: List<Moment>)
 }
 
 /** קבצים לפי שם יחסי — "last-recording.wav", "fillers/0.wav". */

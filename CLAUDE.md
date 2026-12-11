@@ -27,7 +27,7 @@
 | `util/` | `shared` | שעה מקומית (`clockText`), עיגול מספרים (`fixed`) |
 | `objects/` | `shared` | אובייקטי-תחום |
 | `speech/` | `shared` + אפליקציה | קול ↔ טקסט: ה-interfaces ו-Gemini (`shared`); טביעת הקול, sherpa (בכל אפליקציה) |
-| `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/`: השחקנים (כל אחד עם טביעת הקול שלו) והשעון |
+| `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/`: השחקנים (כל אחד עם טביעת הקול שלו), השעון, ורגעים מהערב |
 | `orchestrator/` | `shared` | הסוכן: קלט → פלט, בלי מצב. כל מה שיש לו מגיע ב-context |
 
 קובצי הדוגמאות לסוכן — השם שלו, הסגנון, המשימות — ב-`shared/src/main/resources/`.

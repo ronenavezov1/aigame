@@ -3,6 +3,7 @@ package com.aigame.repository
 import com.aigame.objects.Ability
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.objects.Task
@@ -73,7 +74,7 @@ class MemoryRepository(
     /**
      * ערב חדש עם אותם אנשים: מי שהם (שם, רקע, אופי, פנייה, טביעת קול) נשאר; מה שקרה
      * בערב — משימות, יכולות, הגרלות, מי הגיע — מתאפס. השעון מתחיל עכשיו (הטווח נשאר),
-     * והשיחה מתרוקנת. ההתעוררות הבאה: null — השעון המעורר מגריל חדשה.
+     * והשיחה והרגעים מתרוקנים. ההתעוררות הבאה: null — השעון המעורר מגריל חדשה.
      */
     fun newEvening() {
         stateManager.updateHostMemory { memory ->
@@ -82,6 +83,7 @@ class MemoryRepository(
                     player.copy(present = false, picks = 0, tasks = emptyList(), abilities = emptyList())
                 },
                 conversation = emptyList(),
+                moments = emptyList(),
                 clock = PartyClock(
                     startedAt = now(),
                     wakeMinMinutes = memory.clock.wakeMinMinutes,
@@ -91,6 +93,7 @@ class MemoryRepository(
         }
         savePlayers()
         storage.saveClock(stateManager.hostMemoryState.value.clock)
+        storage.saveMoments(emptyList())
     }
 
     /** סימון בהגדרות: הגיע הערב, או לא. */
@@ -114,6 +117,14 @@ class MemoryRepository(
     fun forgetOldConversation() {
         val since = now() - CONVERSATION_WINDOW_MS
         stateManager.updateHostMemory { memory -> memory.copy(conversation = memory.conversation.filter { it.at >= since }) }
+    }
+
+    /** רגע מהערב — עכשיו, ומיד לקובץ. ריק — לא נרשם. */
+    fun addMoment(what: String) {
+        val clean = what.trim()
+        if (clean.isEmpty()) return
+        stateManager.updateHostMemory { it.copy(moments = it.moments + Moment(now(), clean)) }
+        storage.saveMoments(stateManager.hostMemoryState.value.moments)
     }
 
     /** תור אחד בשיחה: מה נאמר לסוכן, ומה הוא ענה. */

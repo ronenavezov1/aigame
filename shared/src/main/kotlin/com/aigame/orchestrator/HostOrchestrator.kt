@@ -93,6 +93,12 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
         }
         appendLine()
 
+        if (memory.moments.isNotEmpty()) {
+            appendLine("רגעים מהערב — אפשר להזכיר אותם כשזה מתאים:")
+            memory.moments.forEach { appendLine("[${CLOCK.format(Instant.ofEpochMilli(it.at))}] ${it.what}") }
+            appendLine()
+        }
+
         if (memory.conversation.isNotEmpty()) {
             appendLine("השיחה ברבע השעה האחרונה (${ConversationLine.AGENT} = אתה, ${ConversationLine.USER} = אורח שלא זוהה):")
             memory.conversation.forEach { appendLine("[${CLOCK.format(Instant.ofEpochMilli(it.at))}] ${it.who}: ${it.text}") }
