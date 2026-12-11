@@ -54,7 +54,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 
 | מודול | מה יש בו |
 |---|---|
-| `shared/` | ספריית Kotlin/JVM רגילה: כל השכבות שבציור חוץ מהמסך, הסוכן (`OrchestratorBrain`), Gemini, הקבצים, ו-`ServiceWiring` — בונה את השירותים מהגדרות. בלי שום קוד של פלטפורמה |
+| `shared/` | ספריית Kotlin/JVM רגילה: כל השכבות שבציור חוץ מהמסך, הסוכן (`HostOrchestrator`), Gemini, הקבצים, ו-`ServiceWiring` — בונה את השירותים מהגדרות. בלי שום קוד של פלטפורמה |
 | `desktopApp/` | `Main`, `AiWiring` (ה-`.env`, `data/` וטביעת הקול של Linux אל `ServiceWiring`), המסך ב-Compose, ומיקרופון ורמקול של מחשב |
 | `androidApp/` | `MainActivity` — אותו דבר בטאבלט: `BuildConfig`, התיקייה של האפליקציה, טביעת הקול מה-assets, עותק של המסך ב-Jetpack Compose, ומיקרופון ורמקול של אנדרואיד |
 
@@ -92,13 +92,12 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 | `VoiceprintRepository` | טביעות קול: איתחול, וזיהוי מי מדבר |
 | `HostRepository` | הפקודות למארח: `hear`, `wakeNow`, `speechFinished` |
 | `MemoryRepository` | הזיכרון: שחקנים, משימות, שיחה ושעון — ל-state, ומיד לקובץ |
-| `AgentRepository` | המוח: מפעיל את המנצח, ובכישלון מחזיר משפט קבוע |
 | `VoiceRepository` | ממיר משפט לאודיו, בקול ובטון שהמנצח בחר |
 | `FillerRepository` | משפטי המתנה ו"לא הבנתי", מוקלטים מראש |
 
 | Process | מאזין ל- | מה הוא עושה |
 |---|---|---|
-| `HostProcess` | `hostEvents`, הכפתור | אירוע → מגריל שחקנים → המוח → קול וכתובית. ער / ישן. מקליט את משפטי ההמתנה |
+| `HostProcess` | `hostEvents`, הכפתור | אירוע → מגריל שחקנים → `HostOrchestrator` חדש (בכישלון: משפט קבוע) → קול וכתובית. ער / ישן. מקליט את משפטי ההמתנה |
 | `RecordingProcess` | `recordings` | מי אמר ומה → `Heard` / `Misheard`. באמצע איתחול — טביעת קול |
 | `WakeUpProcess` | השעון | שולח `WakeUp` בזמן אקראי, כל 5–10 דקות |
 
@@ -199,8 +198,8 @@ shared/src/main/
     process/         AppProcess (start / stop) · HostProcess · RecordingProcess · WakeUpProcess
     state/           AppStates (קריאה) · AppStateManager (כתיבה) · AppEvents
                      · HostMemory · Host · Microphone · Voiceprint · Environment (State)
-    brain/           Brain · AgentMemory · BrainError · HostInput / HostOutput
-    orchestrator/    OrchestratorBrain · HostOrchestrator · HostActions · ProfilerAgent · TaskInventorAgent · Llms
+    brain/           AgentMemory · HostInput / HostOutput
+    orchestrator/    HostOrchestrator · HostActions · ProfilerAgent · TaskInventorAgent · Llms
     devices/         Microphone · Speaker (interfaces)
     speech/          SpeechToText · TextToSpeech · SpeakerRecognizer (interfaces) · GeminiApi · GeminiSpeechToText
                      · GeminiTextToSpeech

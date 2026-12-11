@@ -56,7 +56,7 @@ fun main() {
     // השירותים של המחשב, מה-.env: מוח, שמיעה, קול, טביעת קול, אחסון. AppRepository לא יודע מה הם.
     val services = AiWiring.build()
     val app = AppRepository(
-        stateManager, services.brain, services.stt, services.tts, services.recognizer,
+        stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer,
         services.memoryStore, services.files, services.hostName, services.wakeSchedule,
     )
 
@@ -65,7 +65,7 @@ fun main() {
     val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val schedule = app.defaultWake
     val processes = listOf(
-        HostProcess(processScope, stateManager, app.host, app.agent, app.memory, app.voice, app.fillers),
+        HostProcess(processScope, stateManager, app.host, app.memory, app.voice, app.fillers, services.llms, services.examples),
         RecordingProcess(processScope, stateManager, app.host, app.memory, app.microphone, app.speech, app.voiceprints),
         WakeUpProcess(processScope, stateManager, app.host, app.memory, schedule),
     )

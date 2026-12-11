@@ -3,9 +3,7 @@ package com.aigame
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostEvent
 import com.aigame.objects.SpeakerGuess
-import com.aigame.orchestrator.OrchestratorBrain
 import com.aigame.process.HostProcess
-import com.aigame.repository.AgentRepository
 import com.aigame.repository.FillerRepository
 import com.aigame.repository.HostRepository
 import com.aigame.repository.MemoryRepository
@@ -29,7 +27,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 
 /**
- * שיחה אמיתית מול Claude: HostProcess → AgentRepository → HostOrchestrator.
+ * שיחה אמיתית מול Claude: HostProcess → HostOrchestrator.
  *
  * רצה רק עם LIVE_HOST_CHECK=1 ועם מפתח ב-.env — היא עולה כמה סנטים.
  * הזיכרון נכתב לתיקייה זמנית, לא ל-data/ של המסיבה.
@@ -47,12 +45,12 @@ class LiveHostCheck {
             val appStateManager = AppStateManager()
             val dir = Files.createTempDirectory("live-host")
             val memory = MemoryRepository(appStateManager, MemoryStorage(dir)).also { it.load() }
-            val agent = AgentRepository(appStateManager, OrchestratorBrain(ServiceWiring.buildLlms { Env.get(it) }, ExamplesStorage.load()))
-            check(agent.isConfigured) { "אין ANTHROPIC_API_KEY ב-.env" }
+            val llms = ServiceWiring.buildLlms { Env.get(it) }
+            check(llms.claude != null) { "אין ANTHROPIC_API_KEY ב-.env" }
             val voice = VoiceRepository(NoTextToSpeech)
             val fillers = FillerRepository(NoTextToSpeech, FolderDataFiles(dir))
             val host = HostRepository(appStateManager)
-            HostProcess(scope, appStateManager, host, agent, memory, voice, fillers).start()
+            HostProcess(scope, appStateManager, host, memory, voice, fillers, llms, ExamplesStorage.load()).start()
 
             // במקום מסך: מדפיס מה המארח אומר, ומדווח שסיים להקריא.
             scope.launch {

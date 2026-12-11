@@ -4,7 +4,9 @@ import com.aiagent.lib.agent.AgentCapability
 import com.aiagent.lib.agent.AgentHistory
 import com.aiagent.lib.llm.FunctionCall
 import com.aiagent.lib.llm.LlmClient
+import com.aiagent.lib.llm.LlmNonFatalException
 import com.aiagent.lib.llm.LlmResponse
+import com.aiagent.lib.llm.LlmSendException
 import com.aiagent.lib.llm.ModelTier
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
@@ -21,16 +23,19 @@ import com.aigame.state.Expression
 import com.aigame.state.Phase
 import com.aigame.storage.FolderDataFiles
 import com.aigame.storage.MemoryStorage
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HostProcessTest {
@@ -377,6 +382,78 @@ class HostProcessTest {
 
         assertTrue(party.spoken.single().first.contains("אין לי מוח"))
         assertEquals(listOf(ConversationLine.USER, ConversationLine.AGENT), party.memory.conversation.map { it.who })
+    }
+
+    /** מודל שלא עונה אף פעם — עד שמבטלים אותו. */
+    private object Hanging : LlmClient {
+        override val providerName = "hanging"
+        override fun modelNameFor(tier: ModelTier) = "hanging"
+        override suspend fun sendMessage(
+            agentId: String,
+            systemPrompt: String,
+            history: List<AgentHistory>,
+            availableCapabilities: List<AgentCapability>,
+            tier: ModelTier,
+        ): LlmResponse = awaitCancellation()
+    }
+
+    @Test
+    fun `the brain failed - a fixed line, and the error on the screen`() = runTest {
+        val party = party(ScriptedLlm { throw LlmSendException("host", "fake", "fake", "boom") })
+
+        party.host.hear("היי")
+        advanceUntilIdle()
+
+        val spoken = party.spoken.single().first
+        assertTrue("המוח שלי נתקע" in spoken, spoken)
+        assertEquals("boom", party.appStateManager.environmentState.value.brainError)
+    }
+
+    @Test
+    fun `a refused turn - its own line, no error on the screen`() = runTest {
+        val party = party(ScriptedLlm { throw LlmNonFatalException("host", "בטיחות") })
+
+        party.host.hear("היי")
+        advanceUntilIdle()
+
+        val spoken = party.spoken.single().first
+        assertTrue("על זה אני מדלג" in spoken, spoken)
+        assertNull(party.appStateManager.environmentState.value.brainError)
+    }
+
+    @Test
+    fun `a slow brain - its own line, no error on the screen`() = runTest {
+        val party = party(Hanging)
+
+        party.host.hear("היי")
+        advanceUntilIdle()
+
+        val spoken = party.spoken.single().first
+        assertTrue("חשבתי יותר מדי" in spoken, spoken)
+        assertNull(party.appStateManager.environmentState.value.brainError)
+    }
+
+    @Test
+    fun `an answer clears the old error from the screen`() = runTest {
+        val party = party(ScriptedLlm { LlmResponse(textReply = "שלום") })
+        party.appStateManager.updateEnvironment { it.copy(brainError = "ישן") }
+
+        party.host.hear("היי")
+        advanceUntilIdle()
+
+        assertNull(party.appStateManager.environmentState.value.brainError)
+    }
+
+    @Test
+    fun `stopping in the middle of a turn - he says nothing`() = runTest {
+        val party = party(Hanging)
+
+        party.host.hear("היי")
+        runCurrent()
+        party.process.stop()
+        advanceUntilIdle()
+
+        assertTrue(party.spoken.isEmpty(), "${party.spoken}")
     }
 
     @Test

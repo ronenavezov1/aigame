@@ -6,7 +6,7 @@ import com.aigame.objects.HostExamples
 /**
  * כל מה שהסוכן מקבל מבחוץ — ואין לו שום דבר אחר. הוא רץ כמו בארגז חול:
  * בלי גישה לקבצים, ל-state או לעולם. הזיכרון והכתיבה אליו — AgentMemory,
- * שהמארח נותן; ה-LLM-ים והדוגמאות — מהמוח (OrchestratorBrain).
+ * וה-LLM-ים והדוגמאות — הכל נותן HostProcess, שבונה את הסוכן בכל תור.
  */
 interface HostOrchestratorContext : AgentMemory {
     val llms: Llms

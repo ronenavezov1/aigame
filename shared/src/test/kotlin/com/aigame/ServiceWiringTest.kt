@@ -20,7 +20,7 @@ class ServiceWiringTest {
     fun `no keys - no brain, no ears, no voice`() {
         val services = ServiceWiring.build(nothing, createTempDirectory("wiring"), NoSpeakerRecognizer)
 
-        assertFalse(services.brain.isConfigured)
+        assertFalse(services.isBrainConfigured)
         assertFalse(services.stt.isConfigured)
         assertSame(NoTextToSpeech, services.tts)
     }

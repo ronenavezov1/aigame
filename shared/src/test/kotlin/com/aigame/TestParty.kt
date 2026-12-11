@@ -3,9 +3,7 @@ package com.aigame
 import com.aiagent.lib.llm.LlmClient
 import com.aigame.objects.HostExamples
 import com.aigame.orchestrator.Llms
-import com.aigame.orchestrator.OrchestratorBrain
 import com.aigame.process.HostProcess
-import com.aigame.repository.AgentRepository
 import com.aigame.repository.FillerRepository
 import com.aigame.repository.HostRepository
 import com.aigame.repository.MemoryRepository
@@ -54,11 +52,10 @@ class TestParty(
 
     init {
         val memoryRepository = MemoryRepository(appStateManager, MemoryStorage(dir)).also { it.load() }
-        val agent = AgentRepository(appStateManager, OrchestratorBrain(Llms(claude = llm), HostExamples()))
-        appStateManager.updateEnvironment { it.copy(isBrainConfigured = agent.isConfigured) }
+        appStateManager.updateEnvironment { it.copy(isBrainConfigured = llm != null) }
         val voice = VoiceRepository(NoTextToSpeech)
         host = HostRepository(appStateManager)
-        process = HostProcess(scope, appStateManager, host, agent, memoryRepository, voice, fillers, random).also { it.start() }
+        process = HostProcess(scope, appStateManager, host, memoryRepository, voice, fillers, Llms(claude = llm), HostExamples(), random).also { it.start() }
 
         scope.launch {
             appStateManager.hostState.collect { state ->

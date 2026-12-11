@@ -64,6 +64,16 @@ class HostRepository(private val stateManager: AppStateManager) {
         }
     }
 
+    /** המוח ענה — השגיאה הקודמת יורדת מהמסך. */
+    fun brainAnswered() {
+        stateManager.updateEnvironment { it.copy(brainError = null) }
+    }
+
+    /** המוח נכשל — רשת, מפתח, מכסה. ההודעה מוצגת על המסך. */
+    fun brainFailed(message: String) {
+        stateManager.updateEnvironment { it.copy(brainError = message) }
+    }
+
     /** המסך סיים להקריא — אפשר לעבור לאירוע הבא. */
     fun speechFinished() {
         stateManager.updateHost { if (it.phase == Phase.SPEAKING) it.copy(phase = Phase.AWAKE, utterance = null) else it }

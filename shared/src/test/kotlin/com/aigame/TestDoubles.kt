@@ -1,9 +1,5 @@
 package com.aigame
 
-import com.aigame.brain.AgentMemory
-import com.aigame.brain.Brain
-import com.aigame.brain.HostInput
-import com.aigame.brain.HostOutput
 import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.WakeSchedule
@@ -98,14 +94,7 @@ class InMemoryDataFiles(private val failWrites: Boolean = false) : DataFiles {
 /** טווח ההתעוררות של הבדיקות: 5–10 דקות, כמו ברירת המחדל של ההגדרות. */
 val DEFAULT_WAKE = WakeSchedule(5 * 60_000L, 10 * 60_000L)
 
-/** מוח שלא מוגדר — לבדיקות של המסכים, שלא מגיעות למוח. */
-object NoBrain : Brain {
-    override val isConfigured = false
-    override suspend fun think(input: HostInput, memory: AgentMemory): HostOutput = error("לא בשימוש")
-    override suspend fun profile(name: String, memory: AgentMemory) = Unit
-}
-
 /** AppRepository לבדיקות של ה-ViewModels: בלי מוח, בלי קול, הזיכרון בזיכרון. */
 fun testApp(stateManager: AppStateManager, memory: MemoryStore = InMemoryMemoryStore()) = AppRepository(
-    stateManager, NoBrain, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer, memory, InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
+    stateManager, false, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer, memory, InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
 )

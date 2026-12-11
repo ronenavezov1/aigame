@@ -2,9 +2,8 @@ package com.aigame
 
 import com.aiagent.lib.llm.AnthropicLlmClient
 import com.aiagent.lib.llm.RetryPolicy
-import com.aigame.brain.Brain
 import com.aigame.orchestrator.Llms
-import com.aigame.orchestrator.OrchestratorBrain
+import com.aigame.objects.HostExamples
 import com.aigame.objects.WakeSchedule
 import com.aigame.speech.GeminiApi
 import com.aigame.speech.GeminiSpeechToText
@@ -30,7 +29,10 @@ private val PARTY_RETRY = RetryPolicy(maxAttempts = 2, firstDelayMs = 1_000)
 
 /** כל מה ש-AppRepository והתהליכים מקבלים מבחוץ. */
 class AppServices(
-    val brain: Brain,
+    /** ה-LLM-ים: Claude למארח. HostProcess בונה מהם HostOrchestrator בכל תור. */
+    val llms: Llms,
+    /** מה שכתבת לסוכן ב-resources: השם שלו, הסגנון, ומשימות לדוגמה. */
+    val examples: HostExamples,
     val stt: SpeechToText,
     val tts: TextToSpeech,
     val recognizer: SpeakerRecognizer,
@@ -38,7 +40,10 @@ class AppServices(
     val files: DataFiles,
     val hostName: String,
     val wakeSchedule: WakeSchedule,
-)
+) {
+    /** יש מוח: המארח רץ על Claude. בלעדיו הוא אומר משפט קבוע. */
+    val isBrainConfigured: Boolean get() = llms.claude != null
+}
 
 // ============================================================
 //  המקום היחיד שבונה את השירותים — לשתי האפליקציות.
@@ -46,7 +51,7 @@ class AppServices(
 //  ההגדרות מגיעות כפונקציה: במחשב מה-.env (Env), באנדרואיד מה-BuildConfig.
 //  את מה שתלוי בפלטפורמה — התיקייה וטביעת הקול — כל אפליקציה בונה בעצמה.
 //
-//    מוח       Claude (ANTHROPIC_API_KEY) → OrchestratorBrain
+//    מוח       Claude (ANTHROPIC_API_KEY) → llms. את HostOrchestrator בונה HostProcess
 //    שמיעה/קול Gemini (GOOGLE_API_KEY). בלעדיו: כתובית והקלדה
 //    קבצים     dataDir — הזיכרון, טביעות הקול, הקלטות
 // ============================================================
@@ -67,7 +72,8 @@ object ServiceWiring {
         val tts = gemini?.let(::GeminiTextToSpeech) ?: NoTextToSpeech
 
         return AppServices(
-            brain = OrchestratorBrain(buildLlms(settings), examples),
+            llms = buildLlms(settings),
+            examples = examples,
             stt = stt,
             tts = tts,
             recognizer = recognizer,

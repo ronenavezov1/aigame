@@ -1,6 +1,7 @@
 package com.aigame.process
 
-import com.aigame.brain.AgentMemory
+import com.aiagent.lib.llm.LlmNonFatalException
+import com.aiagent.lib.llm.LlmSendException
 import com.aigame.brain.HostInput
 import com.aigame.brain.HostOutput
 import com.aigame.objects.Ability
@@ -8,9 +9,12 @@ import com.aigame.objects.ConversationLine
 import com.aigame.objects.Draw
 import com.aigame.objects.drawPlayers
 import com.aigame.objects.HostEvent
+import com.aigame.objects.HostExamples
 import com.aigame.objects.Player
 import com.aigame.objects.Task
-import com.aigame.repository.AgentRepository
+import com.aigame.orchestrator.HostOrchestrator
+import com.aigame.orchestrator.HostOrchestratorContext
+import com.aigame.orchestrator.Llms
 import com.aigame.repository.FillerRepository
 import com.aigame.repository.HostRepository
 import com.aigame.repository.MemoryRepository
@@ -22,6 +26,7 @@ import com.aigame.state.Utterance
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -40,12 +45,19 @@ private val log = LoggerFactory.getLogger("HostProcess")
 private const val STAY_AWAKE_MS = 6_000L
 
 private const val MISHEARD = "מה? לא הבנתי."
+
+// מה המארח אומר כשהסוכן לא עונה. קבוע — אין מודל שיכתוב אותו.
+private const val NO_BRAIN = "אין לי מוח עדיין. מישהו צריך לשים מפתח בקובץ .env."
+private const val BROKEN_BRAIN = "רגע, המוח שלי נתקע. תנסו שוב עוד שנייה."
+private const val SLOW_BRAIN = "חשבתי יותר מדי ושכחתי מה רציתי להגיד. עוד פעם?"
+private const val REFUSED = "על זה אני מדלג. מישהו אחר?"
 private const val NO_EARS = "שמעתי משהו, אבל אין לי עדיין אוזניים לעברית. אפשר להקליד ב'ערב'."
 
 // ============================================================
-//  המארח: מאזין לאירועים (events.hostEvents), מפעיל את המוח, ומיישם
-//  את מה שחזר על המצב. על כל תשובה של המוח — שתי שורות בשיחה: הקלט,
-//  והתשובה. את הפקודות (hear, wakeNow, speechFinished) מקבל HostRepository.
+//  המארח: מאזין לאירועים (events.hostEvents), ובכל תור בונה HostOrchestrator
+//  חדש ומריץ אותו — עם הזיכרון העדכני. את מה שחזר הוא מיישם על המצב.
+//  על כל תור — שתי שורות בשיחה: הקלט, והתשובה. את הפקודות (hear, wakeNow,
+//  speechFinished) מקבל HostRepository.
 //
 //  ברקע גם: ער / ישן לפי הכפתור, ומשפטי ההמתנה מוקלטים בהדלקה הראשונה.
 //  את הקול, הכתובית והפרצוף מציג המסך, לפי HostState.
@@ -55,15 +67,16 @@ class HostProcess(
     scope: CoroutineScope,
     private val states: AppStates,
     private val host: HostRepository,
-    private val agent: AgentRepository,
     private val memory: MemoryRepository,
     private val voice: VoiceRepository,
     private val fillers: FillerRepository,
+    private val llms: Llms,
+    private val examples: HostExamples,
     private val random: Random = Random.Default,
 ) : AppProcess(scope) {
 
-    // מה שהמוח מקבל מהזיכרון: לקריאה מה-state, לכתיבה דרך MemoryRepository.
-    private val agentMemory = HostAgentMemory(states, memory)
+    // מה שהסוכן מקבל: הזיכרון לקריאה מה-state ולכתיבה דרך MemoryRepository, ה-LLM-ים והדוגמאות.
+    private val context: HostOrchestratorContext = HostContext(states, memory, llms, examples)
 
     override fun CoroutineScope.onStart() {
         // UNDISPATCHED: נרשם ל-events.hostEvents כבר עכשיו, כדי שאירוע ראשון לא יפוספס.
@@ -130,7 +143,7 @@ class HostProcess(
         memory.forgetOldConversation()
         val output = coroutineScope {
             host.thinking()
-            val thinking = async { agent.think(input, agentMemory) }
+            val thinking = async { think(input) }
             // אורח מחכה: בזמן שהמוח חושב — משפט המתנה מוקלט מראש, במקום שקט.
             if (input is HostInput.Heard) fillers.pick()?.let { filler ->
                 say(HostOutput(filler.text), recorded = filler.audio)
@@ -143,8 +156,43 @@ class HostProcess(
         memory.addConversation(line, ConversationLine(ConversationLine.AGENT, output.speech))
 
         // דיבר שחקן מזוהה: מנתח השחקנים מעדכן את הכרטיס שלו — ברקע, בלי לעכב את התשובה.
-        if (states.hostMemoryState.value.player(line.who) != null) background.launch { agent.profile(line.who, agentMemory) }
+        if (states.hostMemoryState.value.player(line.who) != null) background.launch { profile(line.who) }
         say(output)
+    }
+
+    /**
+     * תור אחד של הסוכן: HostOrchestrator חדש, שרואה את הזיכרון העדכני. תמיד מחזיר משהו
+     * להגיד — עדיף "המוח שלי נתקע" מאשר פרצוף קפוא. ביטול (stop) עובר הלאה כמו שהוא.
+     */
+    private suspend fun think(input: HostInput): HostOutput {
+        if (llms.claude == null) return HostOutput(NO_BRAIN)
+        return try {
+            HostOrchestrator(context).run(input).also { host.brainAnswered() }
+        } catch (e: TimeoutCancellationException) {
+            // ה-timeout של הסוכן עצמו — לא ביטול של התהליך.
+            log.warn("המארח לא סיים בזמן")
+            HostOutput(SLOW_BRAIN)
+        } catch (e: LlmNonFatalException) {
+            log.warn("סירוב: {}", e.errorMessage)
+            HostOutput(REFUSED)
+        } catch (e: LlmSendException) {
+            log.error("המארח נכשל: {}", e.errorMessage)
+            host.brainFailed(e.errorMessage)
+            HostOutput(BROKEN_BRAIN)
+        }
+    }
+
+    /** מנתח השחקנים: מעדכן רקע ואופי של מי שדיבר. רץ ברקע — כישלון רק נרשם ביומן. */
+    private suspend fun profile(name: String) {
+        try {
+            HostOrchestrator(context).profile(name)
+        } catch (e: TimeoutCancellationException) {
+            log.warn("מנתח השחקנים לא סיים בזמן ({})", name)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("מנתח השחקנים נכשל ({}): {}", name, e.message)
+        }
     }
 
     /**
@@ -200,13 +248,15 @@ class HostProcess(
 }
 
 /**
- * מה המוח רואה מהזיכרון ומה הוא כותב אליו: הזיכרון תמיד העדכני מה-state;
- * כל מה שהסוכן רושם עובר דרך MemoryRepository — ל-state ולקובץ.
+ * מה שהסוכן מקבל מבחוץ: הזיכרון תמיד העדכני מה-state; כל מה שהוא רושם עובר
+ * דרך MemoryRepository — ל-state ולקובץ. ה-LLM-ים והדוגמאות — מ-ServiceWiring.
  */
-private class HostAgentMemory(
+private class HostContext(
     private val states: AppStates,
     private val memoryRepository: MemoryRepository,
-) : AgentMemory {
+    override val llms: Llms,
+    override val examples: HostExamples,
+) : HostOrchestratorContext {
     override val memory get() = states.hostMemoryState.value
 
     override fun addPlayer(player: Player) = memoryRepository.addPlayer(player)

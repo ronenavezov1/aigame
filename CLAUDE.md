@@ -22,13 +22,13 @@
 | `repository/` | `shared` | פסיביים: עושים משהו רק כשקוראים להם |
 | `process/` | `shared` | חיים בלי מסך: `start()` / `stop()`, מאזינים ומגיבים |
 | `state/` | `shared` | `AppStateManager` וה-States — מקור האמת היחיד |
-| `brain/` | `shared` | `Brain`, `AgentMemory`, קלט ופלט של תור — המוח, מבחוץ |
+| `brain/` | `shared` | `AgentMemory`, קלט ופלט של תור (`HostInput` / `HostOutput`) |
 | `audio/` | `shared` | WAV, עוצמה, רוויה, גובה קול — Kotlin טהור |
 | `util/` | `shared` | שעה מקומית (`clockText`), עיגול מספרים (`fixed`) |
 | `objects/` | `shared` | אובייקטי-תחום |
 | `speech/` | `shared` + אפליקציה | קול ↔ טקסט: ה-interfaces ו-Gemini (`shared`); טביעת הקול, sherpa (בכל אפליקציה) |
 | `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/`: השחקנים (כל אחד עם טביעת הקול שלו), השעון, ורגעים מהערב |
-| `orchestrator/` | `shared` | הסוכן: קלט → פלט, בלי מצב. כל מה שיש לו מגיע ב-context |
+| `orchestrator/` | `shared` | הסוכן: קלט → פלט, בלי מצב. כל מה שיש לו מגיע ב-context. `HostProcess` בונה אותו מחדש בכל תור |
 
 קובצי הדוגמאות לסוכן — השם שלו, הסגנון, המשימות — ב-`shared/src/main/resources/`.
 
@@ -37,8 +37,8 @@
 | מי | רשאי | אסור |
 |---|---|---|
 | ViewModel | `AppRepository` והרפוזיטורים שהוא חושף, `AppStates` (קריאה) | תהליכים, `AppStateManager` (כתיבה) |
-| Repository | `AppStateManager`, ה-interfaces של `brain/`, `storage/`, `speech/` | רפוזיטורי אחר, תהליך |
-| Process | רפוזיטורים, `AppStates` (קריאה) | תהליך אחר, `AppStateManager` (כתיבה) |
+| Repository | `AppStateManager`, ה-interfaces של `storage/`, `speech/` | רפוזיטורי אחר, תהליך |
+| Process | רפוזיטורים, `AppStates` (קריאה), orchestrator (בונה ומריץ) | תהליך אחר, `AppStateManager` (כתיבה) |
 
 ## `shared` ואפליקציות
 
@@ -99,7 +99,7 @@
 ## AppRepository ו-Main
 
 - `AppRepository` — הרפוזיטורי שכל ViewModel מחזיק. מקבל מ-`Main` את `AppStateManager` ואת השירותים
-  (מוח, שמיעה, קול, טביעת קול, אחסון, קבצים). ב-`init` בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`),
+  (שמיעה, קול, טביעת קול, אחסון, קבצים, ואם יש מוח). ב-`init` בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`),
   ואחרי זה לא קורא לאף אחד מהם. ב-`close` סוגר אותם. חושף אותם ואת `AppStates`.
 - `Main` (במחשב) ו-`MainActivity` (בטאבלט) — בונים את `AppStateManager` (צד הכתיבה הולך ל-`AppRepository`,
   ולתהליכים — רק כ-`AppStates`), את השירותים (`ServiceWiring`), את `AppRepository` ואת התהליכים, ומפעילים אותם (`start`) לפני

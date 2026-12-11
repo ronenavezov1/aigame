@@ -1,6 +1,5 @@
 package com.aigame.repository
 
-import com.aigame.brain.Brain
 import com.aigame.objects.WakeSchedule
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.speech.SpeechToText
@@ -25,12 +24,13 @@ import com.aigame.storage.MemoryStore
 //        ├── voiceprints       VoiceprintRepository — איתחול וזיהוי טביעות קול
 //        ├── memory            MemoryRepository — הזיכרון; מהמסך: מי נוכח
 //        ├── host              HostRepository — הפקודות למארח
-//        └── agent · voice · fillers   המוח, הקול ומשפטי ההמתנה — בשביל HostProcess
+//        └── voice · fillers   הקול ומשפטי ההמתנה — בשביל HostProcess
 // ============================================================
 
 class AppRepository(
     appStateManager: AppStateManager,
-    brain: Brain,
+    /** יש מוח (מפתח של Claude) — בשביל המסך. */
+    isBrainConfigured: Boolean,
     stt: SpeechToText,
     tts: TextToSpeech,
     recognizer: SpeakerRecognizer,
@@ -48,12 +48,11 @@ class AppRepository(
     val memory = MemoryRepository(appStateManager, memoryStore).also { it.load() }
     val speech = SpeechToTextRepository(appStateManager, stt, hostName)
     val voiceprints = VoiceprintRepository(appStateManager, recognizer)
-    val agent = AgentRepository(appStateManager, brain)
 
     init {
         appStateManager.updateEnvironment {
             it.copy(
-                isBrainConfigured = agent.isConfigured,
+                isBrainConfigured = isBrainConfigured,
                 isSpeechRecognitionConfigured = stt.isConfigured,
                 isVoiceprintConfigured = recognizer.isConfigured,
             )
