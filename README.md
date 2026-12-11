@@ -105,7 +105,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew run
 | מצלמה | אין | Claude רואה את התמונה באותה קריאה. צ'ק-אין וזיהוי לפי בגדים |
 
 המכשירים של המשתמש (מיקרופון, רמקול, ובהמשך מצלמה) הם interface אחד כל אחד ב-`view/devices/`,
-ונבנים ב-`Main`. שירותי הדיבור הם interface ב-`speech/`, ונבנים ב-`AppRepository.create()`.
+ונבנים ב-`Main`. שירותי הדיבור הם interface ב-`speech/`, ונבנים ב-`AppRepository`.
 
 ## בדיקות
 

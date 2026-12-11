@@ -8,10 +8,10 @@ import com.aigame.objects.ConversationLine
 import com.aigame.objects.HostEvent
 import com.aigame.objects.Player
 import com.aigame.objects.SpeakerGuess
+import com.aigame.process.WakeSchedule
+import com.aigame.process.WakeUpProcess
 import com.aigame.repository.FillerRepository
 import com.aigame.repository.MemoryRepository
-import com.aigame.repository.WakeSchedule
-import com.aigame.repository.WakeUpRepository
 import com.aigame.speech.SpeechStyle
 import com.aigame.speech.TextToSpeech
 import com.aigame.state.Expression
@@ -47,7 +47,7 @@ class HostRepositoryTest {
         party.appStateManager.updateHostMemory { it.copy(players = mapOf("רוני" to Player("רוני"))) }
         val memory = MemoryRepository(party.appStateManager, MemoryStorage(dir))
         // backgroundScope: השעון לא נגמר אף פעם — הוא מתבטל לבד כשהבדיקה נגמרת.
-        WakeUpRepository(party.appStateManager, memory, WakeSchedule(60_000, 60_000), backgroundScope).start()
+        WakeUpProcess(backgroundScope, party.appStateManager, memory, WakeSchedule(60_000, 60_000)).start()
 
         advanceTimeBy(61_000)
         assertEquals(1, party.spoken.size, "אחרי דקה של שקט הוא היה צריך לקום")

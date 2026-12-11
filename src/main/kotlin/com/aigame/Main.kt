@@ -7,11 +7,20 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.aigame.process.WakeSchedule
+import com.aigame.process.WakeUpProcess
 import com.aigame.repository.AppRepository
+import com.aigame.state.AppStateManager
 import com.aigame.view.PartyScreen
 import com.aigame.view.devices.JavaSoundMicrophone
 import com.aigame.view.devices.JavaSoundSpeaker
 import com.aigame.viewmodel.PartyViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.slf4j.LoggerFactory
+
+private val log = LoggerFactory.getLogger("Main")
 
 // ============================================================
 //  נקודת הכניסה.
@@ -20,7 +29,8 @@ import com.aigame.viewmodel.PartyViewModel
 //
 //    view/         צד המשתמש: המסך, ו-devices/ — מיקרופון ורמקול
 //    viewmodel/    מתרגם את ה-states ל-UiState, ואירועים לפונקציות ברפוזיטורי
-//    repository/   חסרי מצב: מפעילים את שירותי הדיבור ואת המנצח, ומעדכנים states
+//    repository/   פסיביים: עושים משהו רק כשקוראים להם, ומעדכנים states
+//    process/      חיים בלי מסך: start / stop, מאזינים ומגיבים. Main מפעיל אותם
 //    state/        AppStateManager וה-States — מקור האמת היחיד
 //    storage/      הזיכרון על הדיסק (data/) — מה שמחזיק את המסיבה בין הפעלות
 //    orchestrator/ הסוכן (HostOrchestrator): קלט → פלט. רץ כמו בארגז חול —
@@ -28,17 +38,36 @@ import com.aigame.viewmodel.PartyViewModel
 //    objects/      אובייקטי-תחום: שחקן, שורת שיחה, משימה, אירוע
 //    speech/       קול ↔ טקסט (גוגל). שירות, לא סוכן
 //
-//  הקובץ הזה בונה את AppRepository ואת הצד של המשתמש: חלון, מיקרופון ורמקול.
+//  הקובץ הזה בונה את מקור האמת, את AppRepository, את התהליכים, ואת הצד
+//  של המשתמש: חלון, מיקרופון ורמקול. התהליכים מתחילים לפני שהחלון נפתח —
+//  כדי שאף אירוע לא יישלח כשעוד אף אחד לא מאזין.
+//
+//  הכללים המלאים: CLAUDE.md.
 // ============================================================
 
 fun main() {
-    val app = AppRepository.create()
+    val stateManager = AppStateManager()
+    val app = AppRepository(stateManager)
+
+    // התהליכים. SupervisorJob: תהליך אחד שנופל לא מפיל את השאר.
+    val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val schedule = WakeSchedule.fromEnv()
+    val wakeUp = WakeUpProcess(processScope, stateManager, app.memory, schedule)
+    wakeUp.start()
+    log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", HOST_NAME, schedule.minMs / 60_000, schedule.maxMs / 60_000)
+
     val microphone = JavaSoundMicrophone()
     val speaker = JavaSoundSpeaker()
 
-    // גם סגירת חלון, גם Ctrl+C בטרמינל — שתיהן עוברות כאן. אין מה לשמור:
-    // כל שינוי בזיכרון כבר נכתב לקובץ, אז גם נפילת חשמל לא מאבדת כלום.
-    Runtime.getRuntime().addShutdownHook(Thread(app::close, "stop-on-exit"))
+    // גם סגירת חלון, גם Ctrl+C בטרמינל — שתיהן עוברות כאן. קודם התהליכים, אחר כך
+    // הרפוזיטורים. אין מה לשמור: כל שינוי בזיכרון כבר נכתב לקובץ, אז גם נפילת
+    // חשמל לא מאבדת כלום.
+    Runtime.getRuntime().addShutdownHook(
+        Thread({
+            wakeUp.stop()
+            app.close()
+        }, "stop-on-exit"),
+    )
 
     application {
         val windowState = rememberWindowState(placement = WindowPlacement.Maximized)

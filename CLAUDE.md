@@ -60,9 +60,11 @@
 
 ## AppRepository ו-Main
 
-- `AppRepository` — הרפוזיטורי שה-ViewModel מחזיק. ב-`init` בונה את `AppStateManager` ואת
-  הרפוזיטורים, ב-`close` סוגר אותם. חושף אותם ואת `AppStates`. בעצמו לא קורא לאף אחד מהם.
-- `Main` — בונה את `AppRepository`, בונה את התהליכים, ומפעיל אותם (`start`) לפני שהחלון נפתח.
+- `AppRepository` — הרפוזיטורי שה-ViewModel מחזיק. מקבל את `AppStateManager` מ-`Main`. ב-`init`
+  בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`), ואחרי זה לא קורא לאף אחד מהם. ב-`close`
+  סוגר אותם. חושף אותם ואת `AppStates`.
+- `Main` — בונה את `AppStateManager` (הוא צריך את צד הכתיבה בשביל התהליכים), את `AppRepository`
+  ואת התהליכים, ומפעיל אותם (`start`) לפני שהחלון נפתח.
   ביציאה: `stop` לתהליכים, ואחר כך `close` ל-`AppRepository`.
 
 ## עדיין לא לפי הכללים
@@ -70,7 +72,6 @@
 הקוד בסידור. עד שזה נגמר — לא להעתיק מכאן דפוסים. כשהרשימה מתרוקנת, למחוק את הפרק.
 
 - `HostRepository` — מריץ לולאות (`start`). יהפוך ל-`HostProcess`.
-- `WakeUpRepository` — לולאה של שעון. יהפוך ל-`WakeUpProcess`.
 - `MicrophoneRepository` — מחזיק scope וקורא ל-`VoiceprintRepository`. עיבוד ההקלטה עובר ל-`RecordingProcess`,
   וההמרה לטקסט לרפוזיטורי משלה.
 - `AgentRepository` — קורא ל-`MemoryRepository`. ה-context של הסוכן יורכב ב-`HostProcess`.

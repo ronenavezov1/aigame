@@ -146,7 +146,7 @@ git add -A src CLAUDE.md && git commit -m "state: read-only AppStates and a sepa
                       schedule: WakeSchedule, random: Random = Random.Default) : AppProcess(scope)
   data class WakeSchedule(val minMs: Long, val maxMs: Long) { companion object { fun fromEnv(): WakeSchedule } }
   // fromEnv: WAKE_MIN_MINUTES (ברירת מחדל 5), WAKE_MAX_MINUTES (ברירת מחדל 10, לפחות כמו המינימום) — מה שיש היום ב-AppRepository
-  // AppRepository.create(appStateManager: AppStateManager): AppRepository   — לא בונה AppStateManager ולא את השעון
+  // class AppRepository(appStateManager: AppStateManager)   — בונה הכל ב-init (בגוף המחלקה), בלי create. לא בונה AppStateManager ולא את השעון
   ```
 
 - [ ] **Step 1: לכתוב בדיקות נכשלות ב-`AppProcessTest`**
@@ -166,7 +166,7 @@ Expected: שגיאת קומפילציה, `Unresolved reference: AppProcess`
 
 - [ ] **Step 3: לכתוב את `AppProcess` ולהעביר את השעון ל-`WakeUpProcess`**
 
-`ringOnSchedule()` עובר כמו שהוא, ו-`onStart` מפעיל אותו. `AppRepository.create` מקבל את `appStateManager` כפרמטר, ומפסיק לבנות את השעון ולקרוא ל-Env בשבילו. ב-`Main` בונים את `AppStateManager`, אחר כך את `AppRepository.create(stateManager)`, ואחר כך `scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)` ואת `WakeUpProcess(scope, stateManager, app.memory, WakeSchedule.fromEnv())`. קוראים ל-`start()` לפני `application { }`. ה-shutdown hook קורא ל-`wakeUp.stop()` ואחר כך ל-`app.close()`. שורת הלוג "מוכן. מתעורר לבד אחרי…" עוברת ל-`Main`.
+`ringOnSchedule()` עובר כמו שהוא, ו-`onStart` מפעיל אותו. `AppRepository` מקבל את `appStateManager` ב-constructor ובונה הכל בגוף המחלקה, בלי `create`. הוא מפסיק לבנות את השעון ולקרוא ל-Env בשבילו. ב-`Main` בונים את `AppStateManager`, אחר כך את `AppRepository(stateManager)`, ואחר כך `scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)` ואת `WakeUpProcess(scope, stateManager, app.memory, WakeSchedule.fromEnv())`. קוראים ל-`start()` לפני `application { }`. ה-shutdown hook קורא ל-`wakeUp.stop()` ואחר כך ל-`app.close()`. שורת הלוג "מוכן. מתעורר לבד אחרי…" עוברת ל-`Main`.
 
 - [ ] **Step 4: להריץ את כל הבדיקות**
 

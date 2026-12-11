@@ -1,9 +1,9 @@
 package com.aigame
 
 import com.aigame.objects.HostEvent
+import com.aigame.process.WakeSchedule
+import com.aigame.process.WakeUpProcess
 import com.aigame.repository.MemoryRepository
-import com.aigame.repository.WakeSchedule
-import com.aigame.repository.WakeUpRepository
 import com.aigame.state.AppStateManager
 import com.aigame.state.Phase
 import com.aigame.storage.MemoryStorage
@@ -19,17 +19,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class WakeUpRepositoryTest {
+class WakeUpProcessTest {
 
     private val dir = Files.createTempDirectory("wake-test")
     private val appStateManager = AppStateManager()
+    private lateinit var clock: WakeUpProcess
 
     /** שעון עם טיימר של דקה בדיוק. מחזיר את רשימת ההתעוררויות שנשלחו. */
     private fun TestScope.clockOfOneMinute(): List<HostEvent> {
         val rang = mutableListOf<HostEvent>()
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { appStateManager.events.hostEvents.collect { rang += it } }
         val memory = MemoryRepository(appStateManager, MemoryStorage(dir))
-        WakeUpRepository(appStateManager, memory, WakeSchedule(minMs = 60_000, maxMs = 60_000), backgroundScope).start()
+        clock = WakeUpProcess(backgroundScope, appStateManager, memory, WakeSchedule(minMs = 60_000, maxMs = 60_000))
+        clock.start()
         runCurrent()
         return rang
     }
@@ -73,5 +75,15 @@ class WakeUpRepositoryTest {
         appStateManager.updateHost { it.copy(phase = Phase.SLEEPING) } // השיחה נגמרה
         runCurrent()
         assertEquals(listOf<HostEvent>(HostEvent.WakeUp), rang)
+    }
+
+    @Test
+    fun `after stop - the clock does not ring`() = runTest {
+        val rang = clockOfOneMinute()
+
+        clock.stop()
+        advanceTimeBy(120_000)
+
+        assertTrue(rang.isEmpty())
     }
 }
