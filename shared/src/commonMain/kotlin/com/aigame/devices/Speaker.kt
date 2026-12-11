@@ -1,4 +1,4 @@
-package com.aigame.view.devices
+package com.aigame.devices
 
 // הרמקול: מנגן WAV ומדווח עוצמה תוך כדי — זה מה שמזיז את הפה.
 interface Speaker {

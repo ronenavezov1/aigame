@@ -111,6 +111,13 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":services"))
     implementation("androidx.activity:activity-compose:1.12.4")
+    // המסך: Jetpack Compose — אותן גרסאות שרצו על הטאבלט דרך Compose Multiplatform 1.12.1.
+    implementation("androidx.compose.runtime:runtime:1.12.1")
+    implementation("androidx.compose.foundation:foundation:1.12.1")
+    implementation("androidx.compose.ui:ui:1.12.1")
+    implementation("androidx.compose.material3:material3:1.4.0")
+    // טביעת קול באנדרואיד: sherpa-onnx כ-AAR (בתוכו הספריות המקומיות לכל מעבד).
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.8")
     // services ו-aiagent-lib כותבים דרך slf4j — LogcatSlf4j מעביר ל-Logcat.
     implementation("org.slf4j:slf4j-api:2.0.20")
 }

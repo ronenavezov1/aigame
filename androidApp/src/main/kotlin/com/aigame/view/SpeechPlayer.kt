@@ -3,7 +3,7 @@ package com.aigame.view
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.aigame.state.Utterance
-import com.aigame.view.devices.Speaker
+import com.aigame.devices.Speaker
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 

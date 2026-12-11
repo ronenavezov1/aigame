@@ -1,4 +1,4 @@
-package com.aigame.view.devices
+package com.aigame.devices
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -12,7 +12,7 @@ import com.aigame.audio.wavOf
 import com.aigame.platform.Log
 import java.io.ByteArrayOutputStream
 
-// המימוש באנדרואיד: AudioRecord. ה-interface — ב-commonMain.
+// המימוש באנדרואיד: AudioRecord. ה-interface — ב-shared (devices/).
 
 private val log = Log("Microphone")
 

@@ -12,8 +12,8 @@ import com.aigame.process.WakeUpProcess
 import com.aigame.repository.AppRepository
 import com.aigame.state.AppStateManager
 import com.aigame.view.PartyScreen
-import com.aigame.view.devices.JavaSoundMicrophone
-import com.aigame.view.devices.JavaSoundSpeaker
+import com.aigame.devices.JavaSoundMicrophone
+import com.aigame.devices.JavaSoundSpeaker
 import com.aigame.viewmodel.PartyViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

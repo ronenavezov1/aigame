@@ -1,4 +1,4 @@
-package com.aigame.view.devices
+package com.aigame.devices
 
 import com.aigame.audio.pcmLevel
 import kotlinx.coroutines.Dispatchers
@@ -8,7 +8,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import javax.sound.sampled.AudioSystem
 
-// המימוש במחשב: javax.sound. ה-interface — ב-commonMain.
+// המימוש במחשב: javax.sound. ה-interface — ב-shared (devices/).
 
 /**
  * הבאפר קטן בכוונה (בערך 120ms). עם באפר רגיל של חצי שנייה, הפה היה זז

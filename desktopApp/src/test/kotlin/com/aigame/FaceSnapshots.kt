@@ -6,8 +6,8 @@ import androidx.compose.ui.use
 import com.aigame.state.Expression
 import com.aigame.state.Utterance
 import com.aigame.view.PartyScreen
-import com.aigame.view.devices.Microphone
-import com.aigame.view.devices.Speaker
+import com.aigame.devices.Microphone
+import com.aigame.devices.Speaker
 import com.aigame.viewmodel.FaceMode
 import com.aigame.viewmodel.FaceUi
 import com.aigame.viewmodel.UiState

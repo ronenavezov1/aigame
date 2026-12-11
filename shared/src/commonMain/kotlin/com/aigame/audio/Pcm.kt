@@ -9,7 +9,7 @@ import kotlin.math.sqrt
  * המארח). RMS ולא שיא: שיא קופץ על כל עיצור, RMS נראה כמו דיבור.
  * מוגבר פי 4 כי דיבור רגיל רחוק מאוד מהעוצמה המלאה.
  */
-internal fun pcmLevel(buf: ByteArray, n: Int): Float {
+fun pcmLevel(buf: ByteArray, n: Int): Float {
     var sum = 0.0
     var i = 0
     while (i + 1 < n) {
@@ -22,7 +22,7 @@ internal fun pcmLevel(buf: ByteArray, n: Int): Float {
 }
 
 /** אותה עוצמה, מדגימות -1..1 (מה ש-pcmSamples מחזיר). [n] דגימות מ-[from]. */
-internal fun floatLevel(samples: FloatArray, from: Int, n: Int): Float {
+fun floatLevel(samples: FloatArray, from: Int, n: Int): Float {
     var sum = 0.0
     for (i in from until from + n) sum += samples[i].toDouble() * samples[i]
     val rms = sqrt(sum / n.coerceAtLeast(1))

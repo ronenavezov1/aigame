@@ -1,4 +1,4 @@
-package com.aigame.view.devices
+package com.aigame.devices
 
 import com.aigame.audio.pcmLevel
 import org.slf4j.LoggerFactory
@@ -10,7 +10,7 @@ import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.TargetDataLine
 
-// המימוש במחשב: javax.sound. ה-interface — ב-commonMain.
+// המימוש במחשב: javax.sound. ה-interface — ב-shared (devices/).
 
 private val log = LoggerFactory.getLogger("Microphone")
 

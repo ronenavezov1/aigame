@@ -23,8 +23,8 @@ import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.AppStateManager
 import com.aigame.view.PartyScreen
-import com.aigame.view.devices.AndroidMicrophone
-import com.aigame.view.devices.AndroidSpeaker
+import com.aigame.devices.AndroidMicrophone
+import com.aigame.devices.AndroidSpeaker
 import com.aigame.viewmodel.PartyViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

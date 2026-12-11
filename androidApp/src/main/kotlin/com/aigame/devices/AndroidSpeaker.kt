@@ -1,4 +1,4 @@
-package com.aigame.view.devices
+package com.aigame.devices
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -14,7 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-// המימוש באנדרואיד: AudioTrack. ה-interface — ב-commonMain.
+// המימוש באנדרואיד: AudioTrack. ה-interface — ב-shared (devices/).
 
 private val log = Log("Speaker")
 

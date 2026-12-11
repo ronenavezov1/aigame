@@ -19,7 +19,16 @@ dependencies {
     implementation(project(":services"))
 
     // החלון, הפרצוף, והקלט מהמקלדת/קליקר.
+    // המסך: Compose Multiplatform למחשב.
     implementation(compose.desktop.currentOs)
+    implementation("org.jetbrains.compose.runtime:runtime:1.12.1")
+    implementation("org.jetbrains.compose.foundation:foundation:1.12.1")
+    implementation("org.jetbrains.compose.ui:ui:1.12.1")
+    implementation("org.jetbrains.compose.material3:material3:1.9.0")
+    implementation("org.slf4j:slf4j-api:2.0.20")
+    // טביעת קול: מי מדבר, מקומית, בלי ענן (k2-fsa/sherpa-onnx). הספרייה המקומית — ל-Linux x64.
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx-jvm:v1.13.8")
+    runtimeOnly("com.github.k2-fsa.sherpa-onnx:sherpa-onnx-native-lib-linux-x64:v1.13.8")
     // Dispatchers.Main על תהליכון ה-UI של Swing.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
     implementation("ch.qos.logback:logback-classic:1.6.3")

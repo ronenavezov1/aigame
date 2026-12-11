@@ -39,8 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aigame.view.devices.Microphone
-import com.aigame.view.devices.Speaker
+import com.aigame.devices.Microphone
+import com.aigame.devices.Speaker
 import com.aigame.viewmodel.FaceMode
 import com.aigame.viewmodel.PartyViewModel
 import com.aigame.viewmodel.UiEvent

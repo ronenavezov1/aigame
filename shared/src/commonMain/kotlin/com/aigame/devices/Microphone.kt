@@ -1,4 +1,4 @@
-package com.aigame.view.devices
+package com.aigame.devices
 
 // ============================================================
 //  המיקרופון — לחוץ = מקליט, עוזבים = מקבלים WAV.
