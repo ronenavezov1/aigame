@@ -10,7 +10,7 @@ import java.nio.file.Path
 private val log = LoggerFactory.getLogger("AiWiring")
 
 // ============================================================
-//  השירותים של המחשב. את הבנייה עצמה עושה ServiceWiring (ב-services),
+//  השירותים של המחשב. את הבנייה עצמה עושה ServiceWiring (ב-shared),
 //  משותף עם האנדרואיד. כאן רק מה שמיוחד למחשב:
 //
 //    הגדרות      מה-.env (Env)

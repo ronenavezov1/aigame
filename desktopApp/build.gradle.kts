@@ -16,7 +16,6 @@ plugins {
 
 dependencies {
     implementation(project(":shared"))
-    implementation(project(":services"))
 
     // החלון, הפרצוף, והקלט מהמקלדת/קליקר.
     // המסך: Compose Multiplatform למחשב.
@@ -35,7 +34,7 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
-    testImplementation(testFixtures(project(":services")))
+    testImplementation(testFixtures(project(":shared")))
 }
 
 kotlin {

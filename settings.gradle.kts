@@ -21,7 +21,7 @@ dependencyResolutionManagement {
 rootProject.name = "ai-game"
 
 // shared: Multiplatform (מחשב + אנדרואיד) · services: JVM (סוכן, Gemini, קבצים) · desktopApp: החלון.
-include(":shared", ":services", ":desktopApp", ":androidApp")
+include(":shared", ":desktopApp", ":androidApp")
 
 // הספרייה המשותפת, לפי נתיב: כל בנייה של המשחק מקמפלת אותה מהקוד שלה,
 // אז שינוי שם נכנס אוטומטית — בלי להעתיק jar ובלי לפרסם.

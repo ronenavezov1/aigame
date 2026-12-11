@@ -38,9 +38,9 @@ private val log = LoggerFactory.getLogger("Main")
 //    objects/      אובייקטי-תחום: שחקן, שורת שיחה, משימה, אירוע
 //    speech/       קול ↔ טקסט (גוגל). שירות, לא סוכן
 //
-//  shared/ מחזיק את כל השכבות האלה; services/ את orchestrator, speech (Gemini)
-//  ו-storage, ו-ServiceWiring שבונה את השירותים; כאן — רק Main ו-AiWiring,
-//  שמעביר לו את ה-.env.
+//  shared/ מחזיק את כל השכבות האלה חוץ מ-view/, ואת ServiceWiring שבונה את
+//  השירותים. כאן: view/ (המסך למחשב — עותק שלו ב-androidApp), devices/
+//  (מיקרופון ורמקול), Main, ו-AiWiring שמעביר ל-ServiceWiring את ה-.env.
 //
 //  הקובץ הזה בונה את מקור האמת, את AppRepository, את התהליכים, ואת הצד
 //  של המשתמש: חלון, מיקרופון ורמקול. התהליכים מתחילים לפני שהחלון נפתח —

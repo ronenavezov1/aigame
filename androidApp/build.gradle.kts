@@ -109,7 +109,6 @@ configurations.all { exclude(group = "com.google.genai") }
 
 dependencies {
     implementation(project(":shared"))
-    implementation(project(":services"))
     implementation("androidx.activity:activity-compose:1.12.4")
     // המסך: Jetpack Compose — אותן גרסאות שרצו על הטאבלט דרך Compose Multiplatform 1.12.1.
     implementation("androidx.compose.runtime:runtime:1.12.1")

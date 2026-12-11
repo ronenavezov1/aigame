@@ -21,7 +21,7 @@ private const val REFUSED = "על זה אני מדלג. מישהו אחר?"
 // המוח: שולח למוח (Brain) קלט וזיכרון, ותמיד מחזיר פלט. כשהמוח לא עונה, המארח
 // עדיין אומר משהו — עדיף "המוח שלי נתקע" מאשר פרצוף קפוא.
 //
-// איזה מוח — לא עניינו: ב-services הוא HostOrchestrator מעל Claude, בבדיקות מזויף.
+// איזה מוח — לא עניינו: במשחק עצמו הוא HostOrchestrator מעל Claude, בבדיקות מזויף.
 // את הזיכרון שהמוח רואה וכותב אליו (AgentMemory) נותן המארח.
 class AgentRepository(
     private val stateManager: AppStateManager,
