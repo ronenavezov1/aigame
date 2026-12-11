@@ -7,6 +7,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.aigame.process.RecordingProcess
 import com.aigame.process.WakeSchedule
 import com.aigame.process.WakeUpProcess
 import com.aigame.repository.AppRepository
@@ -49,11 +50,15 @@ fun main() {
     val stateManager = AppStateManager()
     val app = AppRepository(stateManager)
 
-    // התהליכים. SupervisorJob: תהליך אחד שנופל לא מפיל את השאר.
+    // התהליכים, לפי סדר ההפעלה: מי שמאזין לפני מי ששולח. SupervisorJob: תהליך
+    // אחד שנופל לא מפיל את השאר.
     val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val schedule = WakeSchedule.fromEnv()
-    val wakeUp = WakeUpProcess(processScope, stateManager, app.memory, schedule)
-    wakeUp.start()
+    val processes = listOf(
+        RecordingProcess(processScope, stateManager, app.microphone, app.speech, app.voiceprints),
+        WakeUpProcess(processScope, stateManager, app.memory, schedule),
+    )
+    processes.forEach { it.start() }
     log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", HOST_NAME, schedule.minMs / 60_000, schedule.maxMs / 60_000)
 
     val microphone = JavaSoundMicrophone()
@@ -64,7 +69,7 @@ fun main() {
     // חשמל לא מאבדת כלום.
     Runtime.getRuntime().addShutdownHook(
         Thread({
-            wakeUp.stop()
+            processes.reversed().forEach { it.stop() }
             app.close()
         }, "stop-on-exit"),
     )

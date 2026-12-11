@@ -33,8 +33,9 @@ private val log = LoggerFactory.getLogger("AppRepository")
 //
 //      AppRepository
 //        ├── states            המצב — מקור האמת היחיד, לקריאה בלבד
-//        ├── microphone        MicrophoneRepository — הקלטה → מי אמר ומה → למארח
-//        ├── voiceprints       VoiceprintRepository — איתחול טביעות קול
+//        ├── microphone        MicrophoneRepository — הכפתור: שולח את ההקלטה הלאה
+//        ├── speech            SpeechToTextRepository — הקלטה → טקסט
+//        ├── voiceprints       VoiceprintRepository — איתחול וזיהוי טביעות קול
 //        ├── memory            MemoryRepository — הזיכרון; מהמסך: מי נוכח
 //        └── host              HostRepository — המארח (Agent + Memory + Voice)
 // ============================================================
@@ -59,6 +60,7 @@ class AppRepository(appStateManager: AppStateManager) : AutoCloseable {
         .also { if (it == null) log.warn("אין GOOGLE_API_KEY — בלי קול ובלי שמיעה") }
     private val stt = gemini?.let { GeminiSpeechToText(it, model = Env.get("GOOGLE_STT_MODEL", "gemini-3.8-flash")) }
         ?: NoSpeechToText
+    val speech = SpeechToTextRepository(appStateManager, stt)
     private val tts = gemini?.let(::GeminiTextToSpeech) ?: NoTextToSpeech
 
     // טביעת קול: מודל מקומי. בלעדיו — כל מי שמדבר הוא "user".
@@ -83,7 +85,7 @@ class AppRepository(appStateManager: AppStateManager) : AutoCloseable {
     private val fillers = FillerRepository(tts, dataDir.resolve("fillers")).also { scope.launch { it.prepare() } }
 
     val host = HostRepository(appStateManager, agent, memory, voice, fillers, scope).also { it.start() }
-    val microphone = MicrophoneRepository(appStateManager, stt, voiceprints, scope, dataDir)
+    val microphone = MicrophoneRepository(appStateManager, dataDir)
 
     /** עוצר את המאזינים. אין מה לשמור — כל שינוי בזיכרון כבר נכתב לקובץ. */
     override fun close() = scope.cancel()

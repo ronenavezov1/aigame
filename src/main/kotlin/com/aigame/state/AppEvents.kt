@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 interface AppEventFlows {
     /** מה שמעיר את המארח — משפט שנשמע, או התעוררות. כל אירוע הוא תור אחד של הסוכן. */
     val hostEvents: SharedFlow<HostEvent>
+
+    /** הכפתור שוחרר עם הקלטה (WAV). RecordingProcess הופך אותה למי אמר ומה. */
+    val recordings: SharedFlow<ByteArray>
 }
 
 class AppEvents : AppEventFlows {
@@ -30,5 +33,16 @@ class AppEvents : AppEventFlows {
 
     fun addHostEvent(event: HostEvent) {
         _hostEvents.tryEmit(event)
+    }
+
+    private val _recordings = MutableSharedFlow<ByteArray>(
+        replay = 0, // הקלטה ישנה לא מעניינת מי שרק עכשיו התחיל להאזין
+        extraBufferCapacity = 10, // הכפתור נעול בזמן שהקלטה בעיבוד — בפועל מחכה לכל היותר אחת
+        onBufferOverflow = BufferOverflow.DROP_OLDEST, // אם בכל זאת התמלא, הישנה ממילא כבר לא רלוונטית
+    )
+    override val recordings: SharedFlow<ByteArray> = _recordings.asSharedFlow()
+
+    fun addRecording(wav: ByteArray) {
+        _recordings.tryEmit(wav)
     }
 }
