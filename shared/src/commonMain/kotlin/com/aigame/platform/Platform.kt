@@ -27,16 +27,22 @@ fun fixed(value: Double, places: Int): String {
 }
 
 /**
+ * {} בלוג. גם ה-} מוברח: מנוע הביטויים של אנדרואיד (ICU) לא מקבל את הדפוס \{},
+ * וזה הפיל את האפליקציה בשורת הלוג הראשונה. ב-Java במחשב שתי הצורות עובדות.
+ */
+private val HOLE = Regex("\\{\\}")
+
+/**
  * כמו slf4j: כל {} מוחלף בארגומנט הבא. חריגה בסוף שלא קיבלה {} מוחזרת לחוד —
  * הלוג מדפיס אותה עם ה-stack trace.
  */
 fun formatLog(message: String, args: Array<out Any?>): Pair<String, Throwable?> {
-    val holes = Regex("\\{}").findAll(message).count()
+    val holes = HOLE.findAll(message).count()
     val last = args.lastOrNull()
     val thrown = if (last is Throwable && holes < args.size) last else null
     val values = if (thrown != null) args.dropLast(1) else args.toList()
 
     var next = 0
-    val text = Regex("\\{}").replace(message) { hole -> if (next < values.size) values[next++].toString() else hole.value }
+    val text = HOLE.replace(message) { hole -> if (next < values.size) values[next++].toString() else hole.value }
     return text to thrown
 }

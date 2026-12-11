@@ -1,0 +1,138 @@
+package com.aigame.android
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.aigame.ServiceWiring
+import com.aigame.platform.Log
+import com.aigame.process.AppProcess
+import com.aigame.process.HostProcess
+import com.aigame.process.RecordingProcess
+import com.aigame.process.WakeUpProcess
+import com.aigame.repository.AppRepository
+import com.aigame.speech.AndroidSpeakerRecognizer
+import com.aigame.speech.NoSpeakerRecognizer
+import com.aigame.speech.SpeakerRecognizer
+import com.aigame.state.AppStateManager
+import com.aigame.view.PartyScreen
+import com.aigame.view.devices.AndroidMicrophone
+import com.aigame.view.devices.AndroidSpeaker
+import com.aigame.viewmodel.PartyViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+
+private val log = Log("MainActivity")
+
+// ============================================================
+//  נקודת הכניסה בטאבלט — כמו Main במחשב.
+//
+//  בונה את מקור האמת, את השירותים (ServiceWiring, מההגדרות שב-BuildConfig),
+//  את AppRepository ואת התהליכים, ומפעיל אותם לפני שהמסך עולה — כדי שאף
+//  אירוע לא יישלח כשעוד אף אחד לא מאזין.
+//
+//  מסך מלא, נעול לרוחב, והמסך לא נכבה באמצע ערב.
+// ============================================================
+
+class MainActivity : ComponentActivity() {
+
+    // SupervisorJob: תהליך אחד שנופל לא מפיל את השאר.
+    private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var app: AppRepository
+    private lateinit var processes: List<AppProcess>
+
+    // נרשם כשה-Activity נוצרת — registerForActivityResult חייב לפני onStart.
+    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        log.info("הרשאת מיקרופון: {}", if (granted) "אושרה" else "נדחתה")
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // סירוב = כמו מחשב בלי מיקרופון: שורה בהודעה, והקלדה בפאנל הפיתוח.
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+        }
+
+        val stateManager = AppStateManager()
+        val services = ServiceWiring.build(AndroidSettings.settings(), filesDir.toPath(), speakerRecognizer())
+        app = AppRepository(
+            stateManager, services.brain, services.stt, services.tts, services.recognizer,
+            services.memoryStore, services.voiceprintStore, services.files, services.hostName,
+        )
+
+        // לפי סדר ההפעלה: מי שמאזין לפני מי ששולח.
+        processes = listOf(
+            HostProcess(processScope, stateManager, app.host, app.agent, app.memory, app.voice, app.fillers),
+            RecordingProcess(processScope, stateManager, app.microphone, app.speech, app.voiceprints),
+            WakeUpProcess(processScope, stateManager, app.memory, services.wakeSchedule),
+        )
+        processes.forEach { it.start() }
+        log.info("{} מוכן", app.hostName)
+
+        val microphone = AndroidMicrophone(this)
+        val speaker = AndroidSpeaker()
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                PartyScreen(
+                    viewModel = viewModel { PartyViewModel(app) },
+                    microphone = microphone,
+                    speaker = speaker,
+                    onToggleFullscreen = {}, // כבר במסך מלא
+                )
+            }
+        }
+        hideSystemBars()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // למשל אחרי חלון ההרשאה — הפסים חוזרים, ומסתירים שוב.
+        if (hasFocus) hideSystemBars()
+    }
+
+    /** קודם התהליכים, אחר כך הרפוזיטורים. כל שינוי בזיכרון כבר נכתב לקובץ. */
+    override fun onDestroy() {
+        processes.reversed().forEach { it.stop() }
+        app.close()
+        processScope.cancel()
+        super.onDestroy()
+    }
+
+    /** הפס העליון והתחתון נעלמים. החלקה מהקצה מחזירה אותם לרגע. */
+    private fun hideSystemBars() {
+        window.insetsController?.apply {
+            hide(WindowInsets.Type.systemBars())
+            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    /** יש מודל באפליקציה והספרייה נטענת — טביעת קול. אחרת בלעדיה, והמסיבה ממשיכה. */
+    private fun speakerRecognizer(): SpeakerRecognizer {
+        val model = BuildConfig.VOICEPRINT_MODEL
+        if (assets.list("")?.contains(model) != true) {
+            log.warn("אין מודל טביעת קול באפליקציה ({}) — כל מי שמדבר הוא user", model)
+            return NoSpeakerRecognizer
+        }
+        return try {
+            AndroidSpeakerRecognizer(assets, model)
+        } catch (e: UnsatisfiedLinkError) {
+            log.error("הספרייה של טביעת הקול לא נטענה: {}", e.message)
+            NoSpeakerRecognizer
+        } catch (e: Exception) {
+            log.error("טביעת הקול לא עלתה: {}", e.message)
+            NoSpeakerRecognizer
+        }
+    }
+}
