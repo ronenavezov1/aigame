@@ -10,4 +10,7 @@ sealed interface HostEvent {
 
     /** הטיימר האקראי — המארח קם לבד לתת משימה. */
     data object WakeUp : HostEvent
+
+    /** הסוכן המאזין שמע משהו בחדר ששווה תגובה — המארח קם להגיב. */
+    data class RoomNoticed(val what: String) : HostEvent
 }

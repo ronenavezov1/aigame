@@ -28,6 +28,7 @@ class RecordingProcessTest {
     private val files = InMemoryDataFiles()
     private val appStateManager = AppStateManager()
     private val memory = MemoryRepository(appStateManager, InMemoryMemoryStore())
+    private val mic = FakeMicrophone()
     private val voices = VoiceprintRepository(appStateManager, FakeRecognizer(mapOf(1.toByte() to floatArrayOf(1f, 0f))))
 
     /** מה המארח שמע. */
@@ -39,7 +40,7 @@ class RecordingProcessTest {
 
     /** המיקרופון, והתהליך שמעבד את ההקלטות שלו — כבר רץ. */
     private fun TestScope.microphone(stt: SpeechToText = NoSpeechToText, files: DataFiles = this@RecordingProcessTest.files): MicrophoneRepository {
-        val microphone = MicrophoneRepository(appStateManager, files)
+        val microphone = MicrophoneRepository(appStateManager, files, mic)
         RecordingProcess(backgroundScope, appStateManager, HostRepository(appStateManager), memory, microphone, SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון"), voices).start()
         return microphone
     }
@@ -52,7 +53,7 @@ class RecordingProcessTest {
         microphone.startListening()
         assertTrue(appStateManager.microphoneState.value.isListening)
 
-        microphone.stopListening(recording = byteArrayOf(1, 2, 3))
+        mic.next = { byteArrayOf(1, 2, 3) }; microphone.stopListening(keep = true)
         runCurrent() // לא advanceUntilIdle: הוא לא מריץ עבודה ב-backgroundScope
 
         assertFalse(appStateManager.microphoneState.value.isListening)
@@ -70,7 +71,7 @@ class RecordingProcessTest {
         })
 
         microphone.startListening()
-        microphone.stopListening(recording(1, seconds = 1))
+        mic.next = { recording(1, seconds = 1) }; microphone.stopListening(keep = true)
         runCurrent()
 
         val heard = events.single() as HostEvent.Heard
@@ -86,7 +87,7 @@ class RecordingProcessTest {
         voices.startEnrollment("רוני")
 
         microphone.startListening()
-        microphone.stopListening(recording(1))
+        mic.next = { recording(1) }; microphone.stopListening(keep = true)
         runCurrent()
 
         assertTrue(events.isEmpty())
@@ -98,12 +99,12 @@ class RecordingProcessTest {
         val microphone = microphone()
 
         microphone.startListening()
-        microphone.stopListening(voiceLike(150.0, volume = 4.0))
+        mic.next = { voiceLike(150.0, volume = 4.0) }; microphone.stopListening(keep = true)
         runCurrent()
         assertTrue(appStateManager.environmentState.value.isMicrophoneTooLoud)
 
         microphone.startListening()
-        microphone.stopListening(voiceLike(150.0))
+        mic.next = { voiceLike(150.0) }; microphone.stopListening(keep = true)
         runCurrent()
         assertFalse(appStateManager.environmentState.value.isMicrophoneTooLoud)
     }
@@ -113,7 +114,7 @@ class RecordingProcessTest {
         val microphone = microphone()
 
         microphone.startListening()
-        microphone.stopListening(recording = byteArrayOf(1, 2, 3))
+        mic.next = { byteArrayOf(1, 2, 3) }; microphone.stopListening(keep = true)
         runCurrent()
 
         assertFalse(appStateManager.microphoneState.value.isUnderstanding)
@@ -127,7 +128,7 @@ class RecordingProcessTest {
         // השנייה מוכיחה שהתהליך עדיין חי: אם הוא מת, אף אחד לא משחרר את הכפתור.
         repeat(2) {
             microphone.startListening()
-            microphone.stopListening(recording = byteArrayOf(1, 2, 3))
+            mic.next = { byteArrayOf(1, 2, 3) }; microphone.stopListening(keep = true)
             runCurrent()
             assertFalse(appStateManager.microphoneState.value.isUnderstanding, "הקלטה ${it + 1}")
         }
@@ -140,9 +141,9 @@ class RecordingProcessTest {
 
         // בלי runCurrent ביניהן: השנייה מגיעה כשהראשונה עוד מחכה בתור.
         microphone.startListening()
-        microphone.stopListening(recording = byteArrayOf(1, 2, 3))
+        mic.next = { byteArrayOf(1, 2, 3) }; microphone.stopListening(keep = true)
         microphone.startListening()
-        microphone.stopListening(recording = byteArrayOf(4, 5, 6))
+        mic.next = { byteArrayOf(4, 5, 6) }; microphone.stopListening(keep = true)
         runCurrent()
 
         assertEquals(listOf<HostEvent>(HostEvent.Misheard, HostEvent.Misheard), events)

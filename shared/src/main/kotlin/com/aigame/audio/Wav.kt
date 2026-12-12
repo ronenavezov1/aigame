@@ -4,6 +4,7 @@ package com.aigame.audio
 //  WAV ב-Kotlin טהור — בלי javax.sound, שלא קיים באנדרואיד.
 //
 //    pcmSamples   WAV מונו של 16 ביט → דגימות בין ‎-1 ל-1, וקצב הדגימה
+//    pcmData      איפה הדגימות יושבות בתוך ה-WAV — למי שקורא אותן ישר מהבתים
 //    wavOf        PCM גולמי של 16 ביט → WAV (כותרת RIFF של 44 בתים)
 // ============================================================
 
@@ -12,6 +13,15 @@ package com.aigame.audio
  * מכיר (LIST וכו') — מדלג. משהו אחר — IllegalArgumentException.
  */
 fun pcmSamples(wav: ByteArray): Pair<FloatArray, Int> {
+    val pcm = pcmData(wav)
+    return FloatArray((pcm.to - pcm.from) / 2) { i -> wav.le16Signed(pcm.from + 2 * i) / 32768f } to pcm.rate
+}
+
+/** הדגימות של WAV מונו של 16 ביט: הבתים [from, to) — מספר זוגי שלהם — וקצב הדגימה. */
+internal class PcmData(val from: Int, val to: Int, val rate: Int)
+
+/** כמו [pcmSamples], בלי להמיר אף דגימה. אותם כללים: chunks לא מוכרים — מדלג; לא WAV מונו של 16 ביט — IllegalArgumentException. */
+internal fun pcmData(wav: ByteArray): PcmData {
     require(wav.size >= 12 && wav.ascii(0) == "RIFF" && wav.ascii(8) == "WAVE") { "זה לא WAV (${wav.size} בתים)" }
     var channels = 0
     var bits = 0
@@ -32,8 +42,7 @@ fun pcmSamples(wav: ByteArray): Pair<FloatArray, Int> {
                 require(bits == 16 && channels == 1) { "צריך WAV מונו של 16 ביט, הגיע: $channels ערוצים, $bits ביט" }
                 // הקלטה שנכתבה תוך כדי זרימה מציינת לפעמים גודל גדול מהקובץ — לוקחים מה שיש.
                 val end = minOf(body + size, wav.size.toLong()).toInt()
-                val samples = FloatArray((end - body) / 2) { i -> wav.le16Signed(body + 2 * i) / 32768f }
-                return samples to rate
+                return PcmData(from = body, to = body + (end - body) / 2 * 2, rate = rate)
             }
         }
         pos = (body + size + (size and 1)).toInt() // chunk באורך אי-זוגי מרופד בבית

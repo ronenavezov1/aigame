@@ -1,5 +1,6 @@
 package com.aigame.repository
 
+import com.aigame.devices.Microphone
 import com.aigame.objects.WakeSchedule
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.speech.SpeechToText
@@ -19,10 +20,11 @@ import com.aigame.storage.MemoryStore
 //
 //      AppRepository
 //        ├── states            המצב — מקור האמת היחיד, לקריאה בלבד
-//        ├── microphone        MicrophoneRepository — הכפתור: שולח את ההקלטה הלאה
+//        ├── microphone        MicrophoneRepository — המיקרופון: הכפתור, וחתיכות של החדר
 //        ├── speech            SpeechToTextRepository — הקלטה → טקסט
 //        ├── voiceprints       VoiceprintRepository — איתחול וזיהוי טביעות קול
 //        ├── memory            MemoryRepository — הזיכרון; מהמסך: מי נוכח
+//        ├── room              RoomRepository — מה שנשמע בחדר, עד הסבב הבא של הסוכן המאזין
 //        ├── host              HostRepository — הפקודות למארח
 //        └── voice · fillers   הקול ומשפטי ההמתנה — בשביל HostProcess
 // ============================================================
@@ -34,6 +36,8 @@ class AppRepository(
     stt: SpeechToText,
     tts: TextToSpeech,
     recognizer: SpeakerRecognizer,
+    /** המיקרופון של הפלטפורמה. רק MicrophoneRepository נוגע בו. */
+    microphoneDevice: Microphone,
     memoryStore: MemoryStore,
     files: DataFiles,
     /** השם של המארח — מ-style-examples.json. הולך למסך ולזיהוי הדיבור. */
@@ -48,6 +52,7 @@ class AppRepository(
     val memory = MemoryRepository(appStateManager, memoryStore).also { it.load() }
     val speech = SpeechToTextRepository(appStateManager, stt, hostName)
     val voiceprints = VoiceprintRepository(appStateManager, recognizer)
+    val room = RoomRepository(appStateManager)
 
     init {
         appStateManager.updateEnvironment {
@@ -65,7 +70,7 @@ class AppRepository(
     val fillers = FillerRepository(tts, files)
 
     val host = HostRepository(appStateManager)
-    val microphone = MicrophoneRepository(appStateManager, files)
+    val microphone = MicrophoneRepository(appStateManager, files, microphoneDevice)
 
     /**
      * אין מה לסגור: שום דבר לא רץ כאן ברקע (זה של התהליכים), ואין מה לשמור —

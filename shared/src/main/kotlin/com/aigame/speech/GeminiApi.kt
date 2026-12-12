@@ -46,11 +46,14 @@ class GeminiApi(
         .build()
 
     /** generateContent של [model]. */
-    suspend fun generate(model: String, body: JsonObject): JsonObject {
+    suspend fun generate(model: String, body: JsonObject): JsonObject = generate(model, body.toString())
+
+    /** אותו דבר, עם גוף שכבר נכתב כטקסט JSON — לבקשה גדולה, שלא תעבור שוב תו אחרי תו (ראו GeminiSpeechToText). */
+    suspend fun generate(model: String, body: String): JsonObject {
         val request = Request.Builder()
             .url("$baseUrl/$model:generateContent")
             .header("x-goog-api-key", apiKey)
-            .post(body.toString().toRequestBody(JSON))
+            .post(body.toRequestBody(JSON))
             .build()
         val (status, text) = send(request)
         if (status !in 200..299) throw GeminiException(status, errorMessage(text))

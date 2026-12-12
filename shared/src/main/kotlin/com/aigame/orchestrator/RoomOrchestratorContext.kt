@@ -1,0 +1,36 @@
+package com.aigame.orchestrator
+
+import com.aigame.objects.Player
+import com.aigame.state.HostMemoryState
+
+/**
+ * כל מה שהסוכן המאזין מקבל מבחוץ — ואין לו שום דבר אחר. את כל זה נותן RoomProcess,
+ * שבונה את הסוכן בכל סבב: הזיכרון, הכתיבה אליו (ל-state ולקובץ), ה-LLM-ים, וההשכמה.
+ */
+interface RoomOrchestratorContext {
+    /** הזיכרון העדכני — בכל קריאה מחדש. */
+    val memory: HostMemoryState
+
+    val llms: Llms
+
+    /** השם של המארח — כדי לזהות שפנו אליו, או שמדברים עליו. */
+    val hostName: String
+
+    /** רגע מהערב — עם השעה של עכשיו. */
+    fun addMoment(what: String)
+
+    /** עדכון של שחקן קיים, לפי שם. */
+    fun addPlayer(player: Player)
+
+    /** כמה דקות עברו מאז שהסוכן המאזין העיר את המארח. null = עוד לא העיר. */
+    fun minutesSinceHostWoke(): Long?
+
+    /**
+     * אפשר להעיר אותו עכשיו: הוא ישן, אף אחד לא מחזיק את הכפתור ולא מחכה לתשובה,
+     * וההקשבה לחדר דלוקה. לא פנוי — לא מעירים, ולא מחכים שיתפנה.
+     */
+    fun hostIsFree(): Boolean
+
+    /** מעיר את המארח עכשיו: HostEvent.RoomNoticed(what). */
+    fun wakeHost(what: String)
+}

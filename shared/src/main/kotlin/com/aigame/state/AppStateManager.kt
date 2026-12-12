@@ -40,6 +40,13 @@ class AppStateManager : AppStates {
         _voiceprintState.update(updater)
     }
 
+    private val _roomState = MutableStateFlow(RoomState())
+    override val roomState: StateFlow<RoomState> = _roomState.asStateFlow()
+
+    fun updateRoom(updater: (RoomState) -> RoomState) {
+        _roomState.update(updater)
+    }
+
     private val _environmentState = MutableStateFlow(EnvironmentState())
     override val environmentState: StateFlow<EnvironmentState> = _environmentState.asStateFlow()
 

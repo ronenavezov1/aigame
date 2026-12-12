@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,6 +81,7 @@ fun EveningPanel(state: EveningUi, onEvent: (EveningEvent) -> Unit, modifier: Mo
             Text("כאן הערב: " + state.present.ifEmpty { listOf("אף אחד עדיין") }.joinToString(", "))
             Text("התעוררות הבאה: ${state.nextWake ?: "—"}")
             WakeRange(state, onEvent)
+            RoomListening(state, onEvent)
 
             Text("יומן", style = MaterialTheme.typography.titleSmall)
             state.recent.forEach { Text(it, fontSize = 13.sp, color = Color(0xFFB8BCC8)) }
@@ -110,6 +112,32 @@ private fun WakeRange(state: EveningUi, onEvent: (EveningEvent) -> Unit) {
         Button(
             onClick = { if (minMinutes != null && maxMinutes != null) onEvent(EveningEvent.SetWakeRange(minMinutes, maxMinutes)) },
             enabled = minMinutes != null && maxMinutes != null,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) { Text("שמור", maxLines = 1, softWrap = false) }
+    }
+}
+
+/**
+ * "👂 הקשבה לחדר [מתג]" ו"סבב הקשבה כל [ ] דקות [שמור]". המתג תופס מיד — כבוי: שום דבר נוסף לא יוצא
+ * מהמכשיר. הדקות — כל כמה זמן הסוכן המאזין עובר על מה שנשמע, מהסבב הבא. שניהם נשמרים ב-party.json.
+ */
+@Composable
+private fun RoomListening(state: EveningUi, onEvent: (EveningEvent) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("👂 הקשבה לחדר")
+        Switch(checked = state.roomListening, onCheckedChange = { onEvent(EveningEvent.SetRoomListening(it)) })
+    }
+
+    var minutes by remember(state.roomPassMinutes) { mutableStateOf(state.roomPassMinutes.toString()) }
+    val passMinutes = minutes.toIntOrNull()?.takeIf { it >= 1 }
+    // קצר בכוונה, כמו שורת ההתעוררות: הפאנל ברוחב 420dp.
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("סבב הקשבה כל")
+        MinutesField(minutes) { minutes = it }
+        Text("דקות")
+        Button(
+            onClick = { passMinutes?.let { onEvent(EveningEvent.SetRoomPassMinutes(it)) } },
+            enabled = passMinutes != null,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) { Text("שמור", maxLines = 1, softWrap = false) }
     }

@@ -119,6 +119,16 @@ class HostOrchestratorTest {
     }
 
     @Test
+    fun `a room wake-up tells him what was heard`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "שמעתי!") }
+
+        HostOrchestrator(FakeContext(Llms(claude = llm))).run(HostInput.RoomNoticed("דנה נשבעה שהיא לא שותה יותר"))
+
+        val input = (llm.seen.single().single() as AgentHistory.UserInput).text
+        assertTrue("הקשבת לחדר ושמת לב ש: «דנה נשבעה שהיא לא שותה יותר»" in input, input)
+    }
+
+    @Test
     fun `his style examples are part of who he is - the task examples go to the inventor`() = runTest {
         val llm = ScriptedLlm { LlmResponse(textReply = "יאללה") }
         val examples = HostExamples(

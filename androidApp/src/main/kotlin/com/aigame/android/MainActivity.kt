@@ -17,6 +17,7 @@ import com.aigame.devices.AndroidSpeaker
 import com.aigame.process.AppProcess
 import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
+import com.aigame.process.RoomProcess
 import com.aigame.process.WakeUpProcess
 import com.aigame.repository.AppRepository
 import com.aigame.speech.AndroidSpeakerRecognizer
@@ -71,8 +72,9 @@ class MainActivity : ComponentActivity() {
 
         val stateManager = AppStateManager()
         val services = ServiceWiring.build(AndroidSettings.settings(), filesDir.toPath(), speakerRecognizer())
+        // המיקרופון של הטאבלט. רק MicrophoneRepository נוגע בו — גם הכפתור וגם ההקשבה לחדר.
         app = AppRepository(
-            stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer,
+            stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer, AndroidMicrophone(this),
             services.memoryStore, services.files, services.hostName, services.wakeSchedule,
         )
 
@@ -81,6 +83,7 @@ class MainActivity : ComponentActivity() {
             HostProcess(processScope, stateManager, app.host, app.memory, app.voice, app.fillers, services.llms, services.examples),
             RecordingProcess(processScope, stateManager, app.host, app.memory, app.microphone, app.speech, app.voiceprints),
             WakeUpProcess(processScope, stateManager, app.host, app.memory, app.defaultWake),
+            RoomProcess(processScope, stateManager, app.microphone, app.speech, app.room, app.memory, app.host, services.llms, app.hostName),
         )
         processes.forEach { it.start() }
         log.info("{} מוכן", app.hostName)
@@ -88,7 +91,6 @@ class MainActivity : ComponentActivity() {
         party = PartyViewModel(app)
         evening = EveningViewModel(app)
         players = PlayersViewModel(app)
-        val microphone = AndroidMicrophone(this)
         val speaker = AndroidSpeaker()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -96,7 +98,6 @@ class MainActivity : ComponentActivity() {
                     party = party,
                     evening = evening,
                     players = players,
-                    microphone = microphone,
                     speaker = speaker,
                     onToggleFullscreen = {}, // כבר במסך מלא
                 )

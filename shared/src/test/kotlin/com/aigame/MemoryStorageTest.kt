@@ -33,6 +33,22 @@ class MemoryStorageTest {
     }
 
     @Test
+    fun `an old party_json without the room settings still loads`() {
+        Files.writeString(dir.resolve("party.json"), """{ "התחלה": 1000, "התעוררות מדקה": 2, "התעוררות עד דקה": 5 }""")
+
+        val clock = MemoryStorage(dir).load().clock
+        assertEquals(true, clock.roomListening)
+        assertEquals(5, clock.roomPassMinutesOrDefault)
+    }
+
+    @Test
+    fun `a zero pass in a hand-edited party_json still waits a minute`() {
+        Files.writeString(dir.resolve("party.json"), """{ "התחלה": 1000, "סבב הקשבה כל דקות": 0 }""")
+
+        assertEquals(1, MemoryStorage(dir).load().clock.roomPassMinutesOrDefault)
+    }
+
+    @Test
     fun `an old party file without a wake range loads with none`() {
         Files.writeString(dir.resolve("party.json"), """{ "התחלה": 1000, "התעוררות הבאה": 2000, "התעוררויות": 3 }""")
 

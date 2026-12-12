@@ -87,6 +87,23 @@ class MemoryRepositoryTest {
     }
 
     @Test
+    fun `room settings are saved, and a new evening keeps them`() {
+        memory.setRoomListening(false)
+        memory.setRoomPassMinutes(0) // לפחות דקה
+
+        val clock = appStateManager.hostMemoryState.value.clock
+        assertEquals(false, clock.roomListening)
+        assertEquals(1, clock.roomPassMinutes)
+        assertEquals(clock, store.load().clock) // נשמר
+
+        memory.newEvening()
+
+        val after = appStateManager.hostMemoryState.value.clock
+        assertEquals(false, after.roomListening)
+        assertEquals(1, after.roomPassMinutes)
+    }
+
+    @Test
     fun `a new evening keeps who they are and clears the evening`() {
         val dana = Player(
             "דנה", present = true, background = "חוגגת", character = "שובבה", address = Address.FEMALE,

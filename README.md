@@ -24,7 +24,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :desktopApp:run
 |---|---|
 | רווח / PageUp / PageDown | להחזיק = הוא מקשיב. PageUp/PageDown הם מה שקליקר של מצגות שולח |
 | לחיצה ארוכה על הפרצוף | אותו דבר, עם העכבר |
-| F1 / 🌙 ערב | מי פה, להקליד במקום לדבר, להעיר אותו, יומן, טווח ההתעוררות (נשמר ב-`party.json` וגובר על ה-`.env`), ו"ערב חדש" |
+| F1 / 🌙 ערב | מי פה, להקליד במקום לדבר, להעיר אותו, יומן, טווח ההתעוררות (נשמר ב-`party.json` וגובר על ה-`.env`), המתג "הקשבה לחדר" וכל כמה דקות הסוכן המאזין עובר, ו"ערב חדש" |
 | F2 / 👥 שחקנים | נמצא / הלך, טביעות קול (איתחול לכל שחקן, כדי שהוא ידע מי מדבר), ומחיקה |
 | F11 | מסך מלא |
 
@@ -65,13 +65,14 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 ┌──────────────┐ UiEvent ┌────────────────┐ calls  ┌──────────────────────┐ calls ┌──────────────────┐
 │ PartyScreen  │───────▶ │ PartyViewModel │──────▶ │ Microphone · Host    │◀──────│ HostProcess      │
 │ FaceView     │         │                │        │ Memory · Voiceprint  │       │ RecordingProcess │
-│ SpeechPlayer │ ◀────── │ Evening·Players│        │ Agent · Voice · ...  │       │ WakeUpProcess    │
+│ SpeechPlayer │ ◀────── │ Evening·Players│        │ Room · Voice · ...   │       │ WakeUpProcess    │
+│              │         │                │        │                      │       │ RoomProcess      │
 └──────────────┘         └───────▲────────┘        └──────────┬───────────┘       └──────────────▲───┘
                                  │ AppStates (read)           │ updateX / addX                   │ listen
                          ┌───────┴────────────────────────────▼──────────────────────────────────┴────────┐
                          │ AppStateManager — the single source of truth                                   │
-                         │   states: hostMemory · host · microphone · voiceprint · environment            │
-                         │   events: hostEvents · recordings                                              │
+                         │   states: hostMemory · host · microphone · voiceprint · environment · room     │
+                         │   events: hostEvents · recordings · roomRecordings                             │
                          └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -87,10 +88,11 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 
 | Repository | התפקיד |
 |---|---|
-| `MicrophoneRepository` | הכפתור: מקשיב, ובשחרור שולח את ההקלטה (`recordings`) |
+| `MicrophoneRepository` | המיקרופון — רק הוא נוגע במכשיר. הכפתור (`recordings`) וחתיכות של החדר (`roomRecordings`); הכפתור גובר |
+| `RoomRepository` | מה שנשמע בחדר מאז הסבב הקודם של הסוכן המאזין. RAM בלבד |
 | `SpeechToTextRepository` | הקלטה → טקסט |
 | `VoiceprintRepository` | טביעות קול: איתחול, וזיהוי מי מדבר |
-| `HostRepository` | הפקודות למארח: `hear`, `wakeNow`, `speechFinished` |
+| `HostRepository` | הפקודות למארח: `hear`, `wakeNow`, `roomNoticed`, `speechFinished` |
 | `MemoryRepository` | הזיכרון: שחקנים, משימות, שיחה ושעון — ל-state, ומיד לקובץ |
 | `VoiceRepository` | ממיר משפט לאודיו, בקול ובטון שהמנצח בחר |
 | `FillerRepository` | משפטי המתנה ו"לא הבנתי", מוקלטים מראש |
@@ -100,12 +102,14 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 | `HostProcess` | `hostEvents`, הכפתור | אירוע → מגריל שחקנים → `HostOrchestrator` חדש (בכישלון: משפט קבוע) → קול וכתובית. ער / ישן. מקליט את משפטי ההמתנה |
 | `RecordingProcess` | `recordings` | מי אמר ומה → `Heard` / `Misheard`. באמצע איתחול — טביעת קול |
 | `WakeUpProcess` | השעון | שולח `WakeUp` בזמן אקראי, כל 5–10 דקות |
+| `RoomProcess` | המתג, המיקרופון, `roomRecordings` | מקשיב לחדר כל הזמן (לא כשהמארח מדבר): חתיכות של דקה, רק עם דיבור → תמלול. כל כמה דקות `RoomOrchestrator` חדש: שומר רגעים, מעדכן שחקנים, ומעיר את המארח (`RoomNoticed`): פנו אליו — תמיד; דיברו עליו או קרה משהו — לכל היותר פעם ב-10 דקות. רק כשהוא ישן ואף אחד לא מדבר איתו; אחרת לא מעירים, ולא מחכים |
 
 | State | מה הוא מחזיק | נשמר לדיסק |
 |---|---|---|
 | `HostMemoryState` | שחקנים, השיחה של רבע השעה האחרונה, השעון של המסיבה, רגעים מהערב | שחקנים, שעון ורגעים — כן |
 | `HostState` | ישן / ער / חושב / מדבר, הבעה, כתובית | לא |
-| `MicrophoneState` | מקשיב עכשיו? ההקלטה בעיבוד? | לא |
+| `MicrophoneState` | הכפתור מקליט? ההקלטה בעיבוד? חתיכה של החדר? העוצמה | לא |
+| `RoomState` | מה שנשמע בחדר מאז הסבב הקודם | לא — ובכוונה |
 | `VoiceprintState` | מי באמצע איתחול, ומה השתבש | לא (הטביעות — בתוך השחקנים) |
 | `EnvironmentState` | מה מחובר: מוח, שמיעה, מיקרופון. שגיאה אחרונה | לא |
 
@@ -116,7 +120,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 | קובץ | מה יש בו |
 |---|---|
 | `data/players.json` | השחקנים: רקע, אופי, משימות, יכולות, וטביעת הקול |
-| `data/party.json` | השעון: ההתעוררות הבאה, כמה פעמים הוא קם, טווח ההתעוררות |
+| `data/party.json` | השעון: ההתעוררות הבאה, כמה פעמים הוא קם, טווח ההתעוררות, המתג "הקשבה לחדר" וכל כמה דקות הסוכן המאזין עובר |
 | `data/moments.json` | רגעים מהערב: שעה ומקרה. המארח רואה אותם ויכול להזכיר. "ערב חדש" מרוקן |
 
 הכתיבה אטומית (`FileStore`): קובץ זמני, `force` לדיסק, ואז החלפה בשם. אחרי נפילת חשמל נשאר או המצב
@@ -195,10 +199,10 @@ shared/src/main/
     viewmodel/       PartyViewModel · EveningViewModel · PlayersViewModel
     repository/      AppRepository (מה שה-ViewModel מחזיק) · Microphone · SpeechToText · Voiceprint
                      · Host · Memory · Agent · Voice · Filler
-    process/         AppProcess (start / stop) · HostProcess · RecordingProcess · WakeUpProcess
+    process/         AppProcess (start / stop) · HostProcess · RecordingProcess · WakeUpProcess · RoomProcess
     state/           AppStates (קריאה) · AppStateManager (כתיבה) · AppEvents
                      · HostMemory · Host · Microphone · Voiceprint · Environment (State)
-    orchestrator/    HostOrchestrator · HostInput / HostOutput · HostActions · ProfilerAgent · TaskInventorAgent · Llms
+    orchestrator/    HostOrchestrator · HostInput / HostOutput · HostActions · RoomOrchestrator · ProfilerAgent · TaskInventorAgent · Llms
     devices/         Microphone · Speaker (interfaces)
     speech/          SpeechToText · TextToSpeech · SpeakerRecognizer (interfaces) · GeminiApi · GeminiSpeechToText
                      · GeminiTextToSpeech

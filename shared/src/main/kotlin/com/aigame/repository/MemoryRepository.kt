@@ -73,7 +73,7 @@ class MemoryRepository(
 
     /**
      * ערב חדש עם אותם אנשים: מי שהם (שם, רקע, אופי, פנייה, טביעת קול) נשאר; מה שקרה
-     * בערב — משימות, יכולות, הגרלות, מי הגיע — מתאפס. השעון מתחיל עכשיו (הטווח נשאר),
+     * בערב — משימות, יכולות, הגרלות, מי הגיע — מתאפס. השעון מתחיל עכשיו (הטווח והגדרות ההקשבה נשארים),
      * והשיחה והרגעים מתרוקנים. ההתעוררות הבאה: null — השעון המעורר מגריל חדשה.
      */
     fun newEvening() {
@@ -88,6 +88,8 @@ class MemoryRepository(
                     startedAt = now(),
                     wakeMinMinutes = memory.clock.wakeMinMinutes,
                     wakeMaxMinutes = memory.clock.wakeMaxMinutes,
+                    roomListening = memory.clock.roomListening,
+                    roomPassMinutes = memory.clock.roomPassMinutes,
                 ),
             )
         }
@@ -152,6 +154,18 @@ class MemoryRepository(
         val min = minMinutes.coerceAtLeast(1)
         val max = maxMinutes.coerceAtLeast(min)
         stateManager.updateHostMemory { it.copy(clock = it.clock.copy(wakeMinMinutes = min, wakeMaxMinutes = max)) }
+        storage.saveClock(stateManager.hostMemoryState.value.clock)
+    }
+
+    /** המתג במסך הערב: ההקשבה לחדר פועלת, או כבויה. */
+    fun setRoomListening(on: Boolean) {
+        stateManager.updateHostMemory { it.copy(clock = it.clock.copy(roomListening = on)) }
+        storage.saveClock(stateManager.hostMemoryState.value.clock)
+    }
+
+    /** כל כמה דקות הסוכן המאזין עובר על מה שנשמע — לפחות דקה. */
+    fun setRoomPassMinutes(minutes: Int) {
+        stateManager.updateHostMemory { it.copy(clock = it.clock.copy(roomPassMinutes = minutes.coerceAtLeast(1))) }
         storage.saveClock(stateManager.hostMemoryState.value.clock)
     }
 

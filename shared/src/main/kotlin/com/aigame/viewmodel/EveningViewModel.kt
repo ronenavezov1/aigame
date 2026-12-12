@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.stateIn
 
 // ============================================================
 //  מסך "ערב" (🌙 / F1): מי פה, היומן, השעון המעורר — ולהקליד
-//  למארח, להעיר אותו, לשנות את טווח ההתעוררות, ולהתחיל ערב חדש.
+//  למארח, להעיר אותו, לשנות את טווח ההתעוררות, להדליק ולכבות את
+//  ההקשבה לחדר ולקבוע כל כמה דקות הסוכן המאזין עובר, ולהתחיל ערב חדש.
 //  מחזיק רק את AppRepository, כמו כל ViewModel.
 // ============================================================
 
@@ -29,6 +30,10 @@ data class EveningUi(
     /** טווח ההתעוררות שפועל, בדקות: מה שנשמר, ואם לא נשמר — מההגדרות. */
     val wakeMinMinutes: Int = 5,
     val wakeMaxMinutes: Int = 10,
+    /** ההקשבה לחדר פועלת. */
+    val roomListening: Boolean = true,
+    /** כל כמה דקות הסוכן המאזין עובר על מה שנשמע. */
+    val roomPassMinutes: Int = 5,
 )
 
 sealed interface EveningEvent {
@@ -39,6 +44,12 @@ sealed interface EveningEvent {
 
     /** "שמור" ליד טווח ההתעוררות. */
     data class SetWakeRange(val minMinutes: Int, val maxMinutes: Int) : EveningEvent
+
+    /** המתג "הקשבה לחדר". */
+    data class SetRoomListening(val on: Boolean) : EveningEvent
+
+    /** "שמור" ליד "הסוכן עובר על מה שנשמע כל ... דקות". */
+    data class SetRoomPassMinutes(val minutes: Int) : EveningEvent
 
     /** "ערב חדש", אחרי אישור. */
     data object NewEvening : EveningEvent
@@ -59,6 +70,8 @@ class EveningViewModel(
             is EveningEvent.Typed -> appRepository.host.hear(event.text)
             EveningEvent.WakeNow -> appRepository.host.wakeNow()
             is EveningEvent.SetWakeRange -> appRepository.memory.setWakeRange(event.minMinutes, event.maxMinutes)
+            is EveningEvent.SetRoomListening -> appRepository.memory.setRoomListening(event.on)
+            is EveningEvent.SetRoomPassMinutes -> appRepository.memory.setRoomPassMinutes(event.minutes)
             EveningEvent.NewEvening -> appRepository.memory.newEvening()
         }
     }
@@ -75,5 +88,7 @@ internal fun toEveningUi(memory: HostMemoryState, defaultWake: WakeSchedule): Ev
         nextWake = memory.clock.nextWakeAt?.let { clockText(it) },
         wakeMinMinutes = (wake.minMs / 60_000).toInt(),
         wakeMaxMinutes = (wake.maxMs / 60_000).toInt(),
+        roomListening = memory.clock.roomListening,
+        roomPassMinutes = memory.clock.roomPassMinutesOrDefault,
     )
 }

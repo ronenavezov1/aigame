@@ -33,6 +33,9 @@ class HostRepository(private val stateManager: AppStateManager) {
 
     fun wakeNow() = stateManager.events.addHostEvent(HostEvent.WakeUp)
 
+    /** הסוכן המאזין שמע משהו בחדר ששווה תגובה. */
+    fun roomNoticed(what: String) = stateManager.events.addHostEvent(HostEvent.RoomNoticed(what))
+
     /** ער: מישהו התחיל לדבר איתו, או שתור נכשל והוא חוזר לעצמו. */
     fun awake() {
         stateManager.updateHost { it.copy(phase = Phase.AWAKE) }

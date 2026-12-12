@@ -49,6 +49,21 @@ class GeminiApiTest {
         }
     }
 
+    /** בקשה גדולה (דקה של קול) נבנית כטקסט מראש, ונשלחת כמו שהיא — בלי לעבור שוב תו אחרי תו. */
+    @Test
+    fun `a body given as text is sent as is`() {
+        var sent = ""
+        FakeGemini { exchange ->
+            sent = exchange.requestBody.readBytes().decodeToString()
+            exchange.reply(200, """{"candidates":[]}""")
+        }.use { server ->
+            val answer = runBlocking { GeminiApi("k", server.baseUrl).generate("m", """{"a":"שלום"}""") }
+
+            assertEquals("""{"a":"שלום"}""", sent)
+            assertEquals("""{"candidates":[]}""", answer.toString())
+        }
+    }
+
     @Test
     fun `an error status becomes GeminiException with the server's message`() {
         FakeGemini { it.reply(429, """{"error":{"message":"quota"}}""") }.use { server ->

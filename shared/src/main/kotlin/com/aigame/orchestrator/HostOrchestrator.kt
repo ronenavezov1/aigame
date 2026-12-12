@@ -138,6 +138,9 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
                         "כשאתה מבקש רעיון מ-invent_task, שלח את שם הקבוצה: ${group.hebrew}; וב-create_task — את השמות.")
                 }
             }
+
+            is HostInput.RoomNoticed ->
+                append("עכשיו: הקשבת לחדר ושמת לב ש: «${input.what}». תגיב בקול — קצר, בסגנון שלך. אם מתבקש — אפשר משימה.")
         }
     }
 

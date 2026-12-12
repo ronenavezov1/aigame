@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 // ============================================================
@@ -40,6 +41,10 @@ data class PartyUi(
     val notice: String? = null,
     /** אפשר ללחוץ ולדבר. false = הוא חושב או מדבר — אסור להפריע לו. */
     val canTalk: Boolean = true,
+    /** עוצמת המיקרופון בזמן שהכפתור מקליט, 0..1: הטבעת סביב הפרצוף, והפס באיתחול. */
+    val micLevel: Float = 0f,
+    /** ההקשבה לחדר פועלת — 👂 ליד הפרצוף, כדי שכולם יידעו שמקשיבים להם. */
+    val roomListening: Boolean = false,
 )
 
 data class FaceUi(
@@ -51,14 +56,14 @@ data class FaceUi(
 enum class FaceMode { SLEEPING, AWAKE, LISTENING, THINKING, SPEAKING }
 
 sealed interface PartyEvent {
-    /** הכפתור נלחץ והמסך התחיל להקליט. */
+    /** הכפתור נלחץ — מתחילים להקליט. נשלח שוב ושוב כשמקש מוחזק. */
     data object TalkPressed : PartyEvent
 
-    /** הכפתור שוחרר. recording = WAV, או null אם הלחיצה הייתה קצרה מדי. */
-    class TalkReleased(val recording: ByteArray?) : PartyEvent
+    /** הכפתור שוחרר — ההקלטה הולכת הלאה. */
+    data object TalkReleased : PartyEvent
 
-    /** הכפתור נלחץ, אבל אין מיקרופון. */
-    data object MicrophoneUnavailable : PartyEvent
+    /** ההקלטה בוטלה (ביטול איתחול) — נזרקת. */
+    data object TalkCancelled : PartyEvent
 
     /** המסך סיים להקריא את speech. */
     data object SpeechFinished : PartyEvent
@@ -71,19 +76,22 @@ class PartyViewModel(
     private val states = appRepository.states
 
     val state: StateFlow<PartyUi> =
-        combine(states.hostState, states.microphoneState, states.environmentState, states.voiceprintState) { host, mic, env, voices ->
-            toPartyUi(host, mic, env, voices, appRepository.hostName)
+        combine(
+            states.hostState, states.microphoneState, states.environmentState, states.voiceprintState,
+            states.hostMemoryState.map { it.clock.roomListening },
+        ) { host, mic, env, voices, roomListening ->
+            toPartyUi(host, mic, env, voices, appRepository.hostName, roomListening)
         }.stateIn(
             scope,
             SharingStarted.Eagerly,
-            toPartyUi(states.hostState.value, states.microphoneState.value, states.environmentState.value, states.voiceprintState.value, appRepository.hostName),
+            toPartyUi(states.hostState.value, states.microphoneState.value, states.environmentState.value, states.voiceprintState.value, appRepository.hostName, states.hostMemoryState.value.clock.roomListening),
         )
 
     fun onEvent(event: PartyEvent) {
         when (event) {
             PartyEvent.TalkPressed -> appRepository.microphone.startListening()
-            is PartyEvent.TalkReleased -> appRepository.microphone.stopListening(event.recording)
-            PartyEvent.MicrophoneUnavailable -> appRepository.microphone.microphoneUnavailable()
+            PartyEvent.TalkReleased -> appRepository.microphone.stopListening(keep = true)
+            PartyEvent.TalkCancelled -> appRepository.microphone.stopListening(keep = false)
             PartyEvent.SpeechFinished -> appRepository.host.speechFinished()
         }
     }
@@ -98,6 +106,7 @@ internal fun toPartyUi(
     env: EnvironmentState,
     voices: VoiceprintState,
     hostName: String,
+    roomListening: Boolean = false,
 ): PartyUi = PartyUi(
     hostName = hostName,
     face = FaceUi(
@@ -115,6 +124,8 @@ internal fun toPartyUi(
     notice = noticeOf(env),
     // באיתחול מקליטים רק בכפתורים של מסך השחקנים — רווח ולחיצה על הפרצוף לא יקטעו את ההקראה.
     canTalk = voices.enrolling == null && !mic.isUnderstanding && host.phase != Phase.THINKING && host.phase != Phase.SPEAKING,
+    micLevel = mic.level,
+    roomListening = roomListening,
 )
 
 /** מה לא מחובר, בשורה אחת. null = הכל תקין. */

@@ -1,5 +1,6 @@
 package com.aigame
 
+import com.aigame.devices.Microphone
 import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.WakeSchedule
@@ -95,6 +96,50 @@ class InMemoryDataFiles(private val failWrites: Boolean = false) : DataFiles {
 val DEFAULT_WAKE = WakeSchedule(5 * 60_000L, 10 * 60_000L)
 
 /** AppRepository לבדיקות של ה-ViewModels: בלי מוח, בלי קול, הזיכרון בזיכרון. */
-fun testApp(stateManager: AppStateManager, memory: MemoryStore = InMemoryMemoryStore()) = AppRepository(
-    stateManager, false, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer, memory, InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
+/** מיקרופון מזויף: סופר הפעלות ועצירות, ומחזיר את next() כשעוצרים. level(v) — כאילו מישהו מדבר בעוצמה v. */
+class FakeMicrophone(var available: Boolean = true, var next: () -> ByteArray? = { recording(1) }) : Microphone {
+    var attempts = 0
+    var starts = 0
+    var stops = 0
+    private var onLevel: ((Float) -> Unit)? = null
+
+    override fun start(onLevel: (Float) -> Unit): Boolean {
+        attempts++
+        if (!available) return false
+        starts++
+        this.onLevel = onLevel
+        return true
+    }
+
+    override fun stop(): ByteArray? {
+        stops++
+        onLevel = null
+        return next()
+    }
+
+    fun level(v: Float) {
+        onLevel?.invoke(v)
+    }
+}
+
+fun testApp(
+    stateManager: AppStateManager,
+    memory: MemoryStore = InMemoryMemoryStore(),
+    microphone: Microphone = FakeMicrophone(),
+) = AppRepository(
+    stateManager, false, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer, microphone, memory, InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
 )
+
+/** WAV של 16kHz: [silentSeconds] שניות שקט, ואחריהן [voiceSeconds] שניות של צליל בעוצמה [amplitude] (0..1). */
+fun roomChunk(silentSeconds: Int, voiceSeconds: Double = 0.0, amplitude: Double = 0.1): ByteArray {
+    val rate = 16_000
+    val voice = (voiceSeconds * rate).toInt()
+    val pcm = ByteArray((silentSeconds * rate + voice) * 2)
+    for (i in 0 until voice) {
+        val sample = (sin(2 * PI * 200.0 * i / rate) * amplitude * 32767).toInt()
+        val at = (silentSeconds * rate + i) * 2
+        pcm[at] = (sample and 0xFF).toByte()
+        pcm[at + 1] = (sample shr 8).toByte()
+    }
+    return com.aigame.audio.wavOf(pcm, rate)
+}

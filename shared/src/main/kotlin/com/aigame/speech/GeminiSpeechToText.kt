@@ -1,12 +1,7 @@
 package com.aigame.speech
 
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import java.util.Base64
 
 // ============================================================
@@ -43,23 +38,16 @@ class GeminiSpeechToText(
             .takeIf { it.isNotEmpty() }
     }
 
-    internal fun request(model: String, instruction: String, wav: ByteArray): JsonObject = buildJsonObject {
-        putJsonArray("contents") {
-            add(buildJsonObject {
-                putJsonArray("parts") {
-                    add(buildJsonObject { put("text", instruction) })
-                    add(buildJsonObject {
-                        putJsonObject("inlineData") {
-                            put("mimeType", "audio/wav")
-                            put("data", Base64.getEncoder().encodeToString(wav))
-                        }
-                    })
-                }
-            })
-        }
+    /**
+     * הבקשה כטקסט JSON. ההקלטה נכנסת כמו שהיא: base64 לא צריך escaping. דרך
+     * JsonObject.toString כל תו שלה (2.6 מיליון בדקה של החדר) נבדק בנפרד — שניות
+     * של CPU באנדרואיד כשהדיבאגר מחובר. ההוראה כן עוברת escaping (JsonPrimitive).
+     */
+    internal fun request(model: String, instruction: String, wav: ByteArray): String {
+        val audio = Base64.getEncoder().encodeToString(wav)
         // רמת חשיבה יש רק בדור 3. "low" — אותו תמלול, שנייה וחצי מהר יותר.
-        if (model.startsWith("gemini-3")) {
-            putJsonObject("generationConfig") { putJsonObject("thinkingConfig") { put("thinkingLevel", "low") } }
-        }
+        val config = if (model.startsWith("gemini-3")) ""","generationConfig":{"thinkingConfig":{"thinkingLevel":"low"}}""" else ""
+        return """{"contents":[{"parts":[{"text":${JsonPrimitive(instruction)}},""" +
+            """{"inlineData":{"mimeType":"audio/wav","data":"$audio"}}]}]$config}"""
     }
 }

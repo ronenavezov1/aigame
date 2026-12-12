@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aigame.devices.Microphone
 import com.aigame.devices.Speaker
 import com.aigame.viewmodel.FaceMode
 import com.aigame.viewmodel.EveningEvent
@@ -80,14 +79,13 @@ fun PartyScreen(
     party: PartyViewModel,
     evening: EveningViewModel,
     players: PlayersViewModel,
-    microphone: Microphone,
     speaker: Speaker,
     onToggleFullscreen: () -> Unit,
 ) {
     val state by party.state.collectAsState()
     val eveningState by evening.state.collectAsState()
     val playersState by players.state.collectAsState()
-    PartyScreen(state, eveningState, playersState, microphone, speaker, party::onEvent, evening::onEvent, players::onEvent, onToggleFullscreen)
+    PartyScreen(state, eveningState, playersState, speaker, party::onEvent, evening::onEvent, players::onEvent, onToggleFullscreen)
 }
 
 @Composable
@@ -95,7 +93,6 @@ fun PartyScreen(
     state: PartyUi,
     evening: EveningUi,
     players: PlayersUi,
-    microphone: Microphone,
     speaker: Speaker,
     onEvent: (PartyEvent) -> Unit,
     onEveningEvent: (EveningEvent) -> Unit,
@@ -104,7 +101,6 @@ fun PartyScreen(
 ) {
     var eveningOpen by remember { mutableStateOf(false) }
     var playersOpen by remember { mutableStateOf(false) }
-    var micLevel by remember { mutableFloatStateOf(0f) }
     var mouthOpen by remember { mutableFloatStateOf(0f) }
     val focus = remember { FocusRequester() }
     // נקרא בזמן הלחיצה, לא בזמן הציור — גם מתוך pointerInput שנבנה פעם אחת.
@@ -113,21 +109,19 @@ fun PartyScreen(
     // האם הלחיצה הנוכחית על הכפתור היא שהתחילה הקלטה — רק אותה עוזבים.
     var talking by remember { mutableStateOf(false) }
 
-    val startMic: () -> Boolean = {
-        val ok = microphone.start { micLevel = it }
-        onEvent(if (ok) PartyEvent.TalkPressed else PartyEvent.MicrophoneUnavailable)
-        ok
-    }
-    /** עוצר את המיקרופון. keep = false: ההקלטה נזרקת (ביטול). */
-    val stopMic = { keep: Boolean ->
-        val recording = microphone.stop()
-        micLevel = 0f
-        onEvent(PartyEvent.TalkReleased(recording.takeIf { keep }))
-    }
+    // המיקרופון עצמו — ב-MicrophoneRepository. המסך רק אומר מתי להתחיל ומתי לעצור.
+    val startMic = { onEvent(PartyEvent.TalkPressed) }
+    /** keep = false: ההקלטה נזרקת (ביטול). */
+    val stopMic = { keep: Boolean -> onEvent(if (keep) PartyEvent.TalkReleased else PartyEvent.TalkCancelled) }
 
     // הכפתור (רווח, קליקר, או הפרצוף). press נקרא שוב ושוב כשמקש מוחזק.
     // כשהוא חושב, מדבר, או באמצע איתחול — לא מקליטים בכלל: אסור להפריע.
-    val press = { if (canTalk && !talking) talking = startMic() }
+    val press = {
+        if (canTalk && !talking) {
+            talking = true
+            startMic()
+        }
+    }
     val release = {
         if (talking) {
             talking = false
@@ -179,7 +173,7 @@ fun PartyScreen(
         ) {
             FaceView(
                 face = state.face,
-                micLevel = micLevel,
+                micLevel = state.micLevel,
                 mouthOpen = mouthOpen,
                 modifier = Modifier
                     .fillMaxSize()
@@ -214,6 +208,11 @@ fun PartyScreen(
                 )
             }
 
+            // ההקשבה לחדר פועלת — שכולם יידעו שמקשיבים להם. מסך הערב, כשהוא פתוח, מכסה אותה: שם המתג.
+            if (state.roomListening) {
+                Text("👂", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopStart).padding(16.dp))
+            }
+
             if (eveningOpen) {
                 EveningPanel(evening, onEveningEvent, Modifier.align(Alignment.TopStart))
             }
@@ -222,7 +221,7 @@ fun PartyScreen(
             if (playersOpen || players.enrolling != null) {
                 PlayersPanel(
                     players = players,
-                    micLevel = micLevel,
+                    micLevel = state.micLevel,
                     onEvent = onPlayersEvent,
                     enroll = enroll,
                     onClose = { playersOpen = false },

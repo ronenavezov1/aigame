@@ -27,6 +27,11 @@ class PartyViewModelTest {
         toPartyUi(host, mic, env, VoiceprintState(), "בדיקון")
 
     @Test
+    fun `the microphone level comes from the state`() {
+        assertEquals(0.4f, ui(mic = MicrophoneState(level = 0.4f)).micLevel)
+    }
+
+    @Test
     fun `listening wins over whatever the host is doing`() {
         assertEquals(FaceMode.LISTENING, ui(HostState(phase = Phase.SPEAKING), MicrophoneState(isListening = true)).face.mode)
     }
@@ -76,6 +81,21 @@ class PartyViewModelTest {
     @Test
     fun `a saturated recording shows up in the notice`() {
         assertTrue(ui(env = EnvironmentState(isMicrophoneTooLoud = true)).notice!!.startsWith("המיקרופון חזק מדי"))
+    }
+
+    @Test
+    fun `the ear shows while the room switch is on`() = runTest {
+        val stateManager = AppStateManager()
+        val app = testApp(stateManager)
+        val viewModel = PartyViewModel(app, CoroutineScope(StandardTestDispatcher(testScheduler)))
+        runCurrent()
+        assertTrue(viewModel.state.value.roomListening)
+
+        app.memory.setRoomListening(false)
+        runCurrent()
+
+        assertFalse(viewModel.state.value.roomListening)
+        viewModel.close()
     }
 
     /** ה-ViewModel רץ ב-scope משלו: עוקב אחרי ה-states, ואחרי close מפסיק. */

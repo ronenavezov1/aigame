@@ -8,6 +8,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
+import com.aigame.process.RoomProcess
 import com.aigame.process.WakeUpProcess
 import com.aigame.repository.AppRepository
 import com.aigame.state.AppStateManager
@@ -55,8 +56,10 @@ fun main() {
     val stateManager = AppStateManager()
     // השירותים של המחשב, מה-.env: מוח, שמיעה, קול, טביעת קול, אחסון. AppRepository לא יודע מה הם.
     val services = AiWiring.build()
+    // המיקרופון של המחשב. רק MicrophoneRepository נוגע בו — גם הכפתור וגם ההקשבה לחדר עוברים דרכו.
+    val microphone = JavaSoundMicrophone()
     val app = AppRepository(
-        stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer,
+        stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer, microphone,
         services.memoryStore, services.files, services.hostName, services.wakeSchedule,
     )
 
@@ -68,13 +71,13 @@ fun main() {
         HostProcess(processScope, stateManager, app.host, app.memory, app.voice, app.fillers, services.llms, services.examples),
         RecordingProcess(processScope, stateManager, app.host, app.memory, app.microphone, app.speech, app.voiceprints),
         WakeUpProcess(processScope, stateManager, app.host, app.memory, schedule),
+        RoomProcess(processScope, stateManager, app.microphone, app.speech, app.room, app.memory, app.host, services.llms, app.hostName),
     )
     processes.forEach { it.start() }
     log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", app.hostName, schedule.minMs / 60_000, schedule.maxMs / 60_000)
 
     // ה-ViewModels חיים כל זמן שהמשחק פתוח: הפרצוף, מסך הערב ומסך השחקנים.
     val viewModels = ViewModels(PartyViewModel(app), EveningViewModel(app), PlayersViewModel(app))
-    val microphone = JavaSoundMicrophone()
     val speaker = JavaSoundSpeaker()
 
     // גם סגירת חלון, גם Ctrl+C בטרמינל — שתיהן עוברות כאן. קודם התהליכים, אחר כך
@@ -97,7 +100,6 @@ fun main() {
                     party = viewModels.party,
                     evening = viewModels.evening,
                     players = viewModels.players,
-                    microphone = microphone,
                     speaker = speaker,
                     onToggleFullscreen = {
                         windowState.placement =

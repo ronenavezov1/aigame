@@ -20,6 +20,9 @@ interface AppEventFlows {
 
     /** הכפתור שוחרר עם הקלטה (WAV). RecordingProcess הופך אותה למי אמר ומה. */
     val recordings: SharedFlow<ByteArray>
+
+    /** חתיכה של החדר (WAV) — עד דקה. RoomProcess מסנן ומתמלל. */
+    val roomRecordings: SharedFlow<ByteArray>
 }
 
 class AppEvents : AppEventFlows {
@@ -44,5 +47,17 @@ class AppEvents : AppEventFlows {
 
     fun addRecording(wav: ByteArray) {
         _recordings.tryEmit(wav)
+    }
+
+    private val _roomRecordings = MutableSharedFlow<ByteArray>(
+        replay = 0, // חתיכה ישנה לא מעניינת מי שרק עכשיו התחיל להאזין
+        extraBufferCapacity = 5, // חתיכה כל דקה, והתמלול לוקח שניות — בפועל מחכה לכל היותר אחת
+        // אם בכל זאת התמלא: מותר לאבד דקה של החדר (בניגוד להקלטה של הכפתור, שמישהו מחכה לתשובה עליה)
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    override val roomRecordings: SharedFlow<ByteArray> = _roomRecordings.asSharedFlow()
+
+    fun addRoomRecording(wav: ByteArray) {
+        _roomRecordings.tryEmit(wav)
     }
 }

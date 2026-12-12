@@ -14,6 +14,7 @@ interface AppStates {
     val hostState: StateFlow<HostState>
     val microphoneState: StateFlow<MicrophoneState>
     val voiceprintState: StateFlow<VoiceprintState>
+    val roomState: StateFlow<RoomState>
     val environmentState: StateFlow<EnvironmentState>
     val events: AppEventFlows
 }

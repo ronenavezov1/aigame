@@ -6,7 +6,6 @@ import androidx.compose.ui.use
 import com.aigame.state.Expression
 import com.aigame.state.Utterance
 import com.aigame.view.PartyScreen
-import com.aigame.devices.Microphone
 import com.aigame.devices.Speaker
 import com.aigame.viewmodel.FaceMode
 import com.aigame.viewmodel.FaceUi
@@ -27,11 +26,6 @@ class FaceSnapshots {
             onLevel(0.8f)
             awaitCancellation()
         }
-    }
-
-    private object NoMicrophone : Microphone {
-        override fun start(onLevel: (Float) -> Unit) = false
-        override fun stop(): ByteArray? = null
     }
 
     @Test
@@ -62,7 +56,7 @@ class FaceSnapshots {
         for ((name, state, players) in cases) {
             ImageComposeScene(1280, 720, Density(1f)) {
                 PartyScreen(
-                    state, EveningUi(), players, NoMicrophone, MouthOpen,
+                    state, EveningUi(), players, MouthOpen,
                     onEvent = {}, onEveningEvent = {}, onPlayersEvent = {}, onToggleFullscreen = {},
                 )
             }.use { scene ->

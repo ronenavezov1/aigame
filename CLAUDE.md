@@ -17,7 +17,7 @@
 | תיקייה | מודול | מה יש בה |
 |---|---|---|
 | `view/` | כל אפליקציה | המסך — עותק בכל אפליקציה |
-| `devices/` | `shared` + אפליקציה | `Microphone`, `Speaker` — ה-interfaces ב-`shared`, המימוש בכל אפליקציה |
+| `devices/` | `shared` + אפליקציה | `Microphone`, `Speaker` — ה-interfaces ב-`shared`, המימוש בכל אפליקציה. במיקרופון נוגע רק `MicrophoneRepository` |
 | `viewmodel/` | `shared` | שלושה — הפרצוף, הערב, השחקנים: מתרגמים states למסך, ואירועים מהמסך לפונקציות ברפוזיטורי |
 | `repository/` | `shared` | פסיביים: עושים משהו רק כשקוראים להם |
 | `process/` | `shared` | חיים בלי מסך: `start()` / `stop()`, מאזינים ומגיבים |
@@ -36,7 +36,7 @@
 | מי | רשאי | אסור |
 |---|---|---|
 | ViewModel | `AppRepository` והרפוזיטורים שהוא חושף, `AppStates` (קריאה) | תהליכים, `AppStateManager` (כתיבה) |
-| Repository | `AppStateManager`, ה-interfaces של `storage/`, `speech/` | רפוזיטורי אחר, תהליך |
+| Repository | `AppStateManager`, ה-interfaces של `storage/`, `speech/`, `devices/` | רפוזיטורי אחר, תהליך |
 | Process | רפוזיטורים, `AppStates` (קריאה), orchestrator (בונה ומריץ) | תהליך אחר, `AppStateManager` (כתיבה) |
 
 ## `shared` ואפליקציות
@@ -98,7 +98,7 @@
 ## AppRepository ו-Main
 
 - `AppRepository` — הרפוזיטורי שכל ViewModel מחזיק. מקבל מ-`Main` את `AppStateManager` ואת השירותים
-  (שמיעה, קול, טביעת קול, אחסון, קבצים, ואם יש מוח). ב-`init` בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`),
+  (שמיעה, קול, טביעת קול, מיקרופון, אחסון, קבצים, ואם יש מוח). ב-`init` בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`),
   ואחרי זה לא קורא לאף אחד מהם. ב-`close` סוגר אותם. חושף אותם ואת `AppStates`.
 - `Main` (במחשב) ו-`MainActivity` (בטאבלט) — בונים את `AppStateManager` (צד הכתיבה הולך ל-`AppRepository`,
   ולתהליכים — רק כ-`AppStates`), את השירותים (`ServiceWiring`), את `AppRepository` ואת התהליכים, ומפעילים אותם (`start`) לפני

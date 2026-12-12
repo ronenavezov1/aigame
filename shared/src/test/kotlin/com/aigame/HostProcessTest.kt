@@ -457,6 +457,29 @@ class HostProcessTest {
     }
 
     @Test
+    fun `the room noticed something - he reacts, and the line says what he heard`() = runTest {
+        val party = party(ScriptedLlm { LlmResponse(textReply = "דנה! שמעתי אותך!") })
+        party.appStateManager.updateHostMemory { it.copy(players = mapOf("דנה" to Player("דנה"))) }
+
+        party.host.roomNoticed("דנה נשבעה שהיא לא שותה יותר")
+        advanceUntilIdle()
+
+        assertEquals("דנה! שמעתי אותך!", party.spoken.single().first)
+        val heard = party.memory.conversation.first()
+        assertEquals(ConversationLine.AGENT to "שמעתי בחדר: דנה נשבעה שהיא לא שותה יותר", heard.who to heard.text)
+    }
+
+    @Test
+    fun `he reacts to the room even when nobody is marked here`() = runTest {
+        val party = party(ScriptedLlm { LlmResponse(textReply = "מי שם?") })
+
+        party.host.roomNoticed("מישהו צחק")
+        advanceUntilIdle()
+
+        assertEquals("מי שם?", party.spoken.single().first)
+    }
+
+    @Test
     fun `misheard - the host says he did not understand, without the model`() = runTest {
         val llm = ScriptedLlm { error("לא אמור להיקרא") }
         val party = party(llm)

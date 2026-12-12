@@ -47,6 +47,29 @@ class EveningViewModelTest {
     }
 
     @Test
+    fun `the evening shows the room settings`() {
+        val none = toEveningUi(HostMemoryState(), DEFAULT_WAKE)
+        assertEquals(true to 5, none.roomListening to none.roomPassMinutes)
+
+        val saved = toEveningUi(HostMemoryState(clock = PartyClock(roomListening = false, roomPassMinutes = 7)), DEFAULT_WAKE)
+        assertEquals(false to 7, saved.roomListening to saved.roomPassMinutes)
+    }
+
+    @Test
+    fun `the room switch and minutes go to the memory`() = runTest {
+        val stateManager = AppStateManager()
+        val viewModel = EveningViewModel(testApp(stateManager), CoroutineScope(StandardTestDispatcher(testScheduler)))
+
+        viewModel.onEvent(EveningEvent.SetRoomListening(false))
+        viewModel.onEvent(EveningEvent.SetRoomPassMinutes(7))
+        runCurrent()
+
+        assertEquals(false to 7, stateManager.hostMemoryState.value.clock.let { it.roomListening to it.roomPassMinutes })
+        assertEquals(false to 7, viewModel.state.value.let { it.roomListening to it.roomPassMinutes })
+        viewModel.close()
+    }
+
+    @Test
     fun `saving a wake range from the evening screen reaches the clock`() = runTest {
         val stateManager = AppStateManager()
         val viewModel = EveningViewModel(testApp(stateManager), CoroutineScope(StandardTestDispatcher(testScheduler)))

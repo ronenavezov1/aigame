@@ -126,6 +126,12 @@ class HostProcess(
                 respond(HostInput.WakeUp(draw.players, draw.group), line, background)
             }
 
+            is HostEvent.RoomNoticed -> {
+                // בלי הגרלה, ובלי לבדוק מי נוכח: יש אנשים בחדר, וזו לא משימה מהגרלה.
+                val line = ConversationLine(ConversationLine.AGENT, "שמעתי בחדר: ${event.what}")
+                respond(HostInput.RoomNoticed(event.what), line, background)
+            }
+
             HostEvent.Misheard -> {
                 val hasEars = states.environmentState.value.isSpeechRecognitionConfigured
                 if (!hasEars) return say(HostOutput(NO_EARS, Expression.SUSPICIOUS))

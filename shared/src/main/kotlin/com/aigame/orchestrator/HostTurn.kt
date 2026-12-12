@@ -19,6 +19,9 @@ sealed interface HostInput {
 
     /** הסוכן התעורר לבד. השחקנים כבר נבחרו בהגרלה; group — אם יצאה קבוצה. */
     data class WakeUp(val chosen: List<Player>, val group: Group? = null) : HostInput
+
+    /** הסוכן המאזין העיר אותו: זה מה שקרה בחדר. */
+    data class RoomNoticed(val what: String) : HostInput
 }
 
 /** מה שהסוכן החליט להגיד, ואיך. */
