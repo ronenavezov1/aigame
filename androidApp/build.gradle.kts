@@ -18,7 +18,7 @@ plugins {
 val settingKeys = listOf(
     "ANTHROPIC_API_KEY", "ANTHROPIC_WORKSPACE_ID", "ANTHROPIC_FALLBACKS",
     "GOOGLE_API_KEY", "GOOGLE_STT_MODEL",
-    "WAKE_MIN_MINUTES", "WAKE_MAX_MINUTES",
+    "LOCAL_LLM_URL", "LOCAL_LLM_MODEL",
 )
 
 /** אותו פירוק כמו Env במחשב: KEY=value, בלי הערות, בלי מרכאות מסביב. */
@@ -104,7 +104,7 @@ androidComponents {
     }
 }
 
-// google-genai מגיע עם llm-agent, אבל האפליקציה לא בונה את GoogleLlmClient (ServiceWiring: רק Claude).
+// google-genai מגיע עם llm-agent, אבל האפליקציה לא בונה את GoogleLlmClient (ServiceWiring: Claude והמודל הביתי).
 configurations.all { exclude(group = "com.google.genai") }
 
 dependencies {

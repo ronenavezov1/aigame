@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  מצב משחק: תומכים ב"ביצועים", לא ב"חיסכון בסוללה" — ואנדרואיד לא מקטין את הרזולוציה ולא
+  מוריד את קצב הפריימים של הפרצוף.
+-->
+<game-mode-config xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:allowGameDownscaling="false"
+    android:allowGameFpsOverride="false"
+    android:supportsBatteryGameMode="false"
+    android:supportsPerformanceGameMode="true"
+    tools:targetApi="tiramisu" />

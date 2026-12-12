@@ -7,6 +7,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.aigame.process.HomeModelProcess
 import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
 import com.aigame.process.RoomProcess
@@ -73,6 +74,7 @@ fun main() {
         RecordingProcess(processScope, stateManager, app.host, app.memory, app.microphone, app.speech, app.voiceprints),
         WakeUpProcess(processScope, stateManager, app.host, app.memory, schedule),
         RoomProcess(processScope, stateManager, app.microphone, app.speech, app.room, app.memory, app.host, services.llms, app.hostName),
+        HomeModelProcess(processScope, services.llms.local),
     )
     processes.forEach { it.start() }
     log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", app.hostName, schedule.minMs / 60_000, schedule.maxMs / 60_000)

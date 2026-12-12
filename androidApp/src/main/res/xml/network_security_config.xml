@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  מותר גם http רגיל: ל-Ollama ברשת הביתית (LOCAL_LLM_URL) אין https, והכתובת שלו משתנה, אז
+  אי אפשר לרשום כאן רק אותה. Claude ו-Gemini פונים תמיד ב-https.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

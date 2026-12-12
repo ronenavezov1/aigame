@@ -2,6 +2,7 @@ package com.aigame.android
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -23,6 +24,7 @@ import com.aigame.ServiceWiring
 import com.aigame.devices.AndroidMicrophone
 import com.aigame.devices.AndroidSpeaker
 import com.aigame.process.AppProcess
+import com.aigame.process.HomeModelProcess
 import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
 import com.aigame.process.RoomProcess
@@ -66,18 +68,16 @@ class MainActivity : ComponentActivity() {
     private lateinit var players: PlayersViewModel
 
     // נרשם כשה-Activity נוצרת — registerForActivityResult חייב לפני onStart.
-    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        log.info("הרשאת מיקרופון: {}", if (granted) "אושרה" else "נדחתה")
+    private val askForPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        answers.forEach { (permission, granted) -> log.info("{}: {}", permission.substringAfterLast('.'), if (granted) "אושרה" else "נדחתה") }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // סירוב = כמו מחשב בלי מיקרופון: שורה בהודעה, והקלדה במסך הערב.
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        val missing = neededPermissions().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) askForPermissions.launch(missing.toTypedArray())
 
         val stateManager = AppStateManager()
         val services = ServiceWiring.build(AndroidSettings.settings(), filesDir.toPath(), speakerRecognizer())
@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
             RecordingProcess(processScope, stateManager, app.host, app.memory, app.microphone, app.speech, app.voiceprints),
             WakeUpProcess(processScope, stateManager, app.host, app.memory, app.defaultWake),
             RoomProcess(processScope, stateManager, app.microphone, app.speech, app.room, app.memory, app.host, services.llms, app.hostName),
+            HomeModelProcess(processScope, services.llms.local),
         )
         processes.forEach { it.start() }
         log.info("{} מוכן", app.hostName)
@@ -139,6 +140,15 @@ class MainActivity : ComponentActivity() {
         app.close()
         processScope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * מיקרופון — סירוב = כמו מחשב בלי מיקרופון: שורה בהודעה, והקלדה במסך הערב.
+     * הרשת הביתית — רק אם יש מודל ביתי, ורק מאנדרואיד 17 (37), שם היא חסומה בלי אישור.
+     */
+    private fun neededPermissions(): List<String> = buildList {
+        add(Manifest.permission.RECORD_AUDIO)
+        if (BuildConfig.LOCAL_LLM_URL.isNotBlank() && Build.VERSION.SDK_INT >= 37) add(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 
     /** הפס העליון והתחתון נעלמים. החלקה מהקצה מחזירה אותם לרגע. */

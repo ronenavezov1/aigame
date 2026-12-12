@@ -1,5 +1,6 @@
 package com.aigame
 
+import com.aiagent.lib.llm.ModelTier
 import com.aigame.objects.WakeSchedule
 import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.NoTextToSpeech
@@ -26,7 +27,7 @@ class ServiceWiringTest {
     }
 
     @Test
-    fun `an Anthropic key - Claude only, never Gemini or the local model`() {
+    fun `an Anthropic key - Claude only, no Gemini, and no home model without an address`() {
         val settings = mapOf("ANTHROPIC_API_KEY" to "test-anthropic", "GOOGLE_API_KEY" to "test-google")
 
         val llms = ServiceWiring.buildLlms(settings::get)
@@ -34,6 +35,29 @@ class ServiceWiringTest {
         assertNotNull(llms.claude)
         assertNull(llms.gemini)
         assertNull(llms.local)
+    }
+
+    @Test
+    fun `a home model - by its address and name, with or without Claude`() {
+        val settings = mapOf("LOCAL_LLM_URL" to "http://192.168.0.10:11434", "LOCAL_LLM_MODEL" to "gemma4:12b")
+
+        val llms = ServiceWiring.buildLlms(settings::get)
+
+        assertEquals("gemma4:12b", llms.local?.modelNameFor(ModelTier.FAST))
+        assertNull(llms.claude)
+    }
+
+    @Test
+    fun `an address without a model name - no home model`() {
+        assertNull(ServiceWiring.buildLlms(mapOf("LOCAL_LLM_URL" to "http://192.168.0.10:11434")::get).local)
+    }
+
+    /** הכתובת נכתבת ביד, ומתחלפת: מספיק IP ופורט. */
+    @Test
+    fun `an address without http gets it`() {
+        assertEquals("http://192.168.0.10:11434", ServiceWiring.serverUrl("192.168.0.10:11434"))
+        assertEquals("http://192.168.0.10:11434", ServiceWiring.serverUrl(" http://192.168.0.10:11434 "))
+        assertEquals("https://llm.example.com", ServiceWiring.serverUrl("https://llm.example.com"))
     }
 
     @Test

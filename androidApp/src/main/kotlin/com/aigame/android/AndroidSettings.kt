@@ -14,8 +14,8 @@ object AndroidSettings {
         "ANTHROPIC_FALLBACKS" to BuildConfig.ANTHROPIC_FALLBACKS,
         "GOOGLE_API_KEY" to BuildConfig.GOOGLE_API_KEY,
         "GOOGLE_STT_MODEL" to BuildConfig.GOOGLE_STT_MODEL,
-        "WAKE_MIN_MINUTES" to BuildConfig.WAKE_MIN_MINUTES,
-        "WAKE_MAX_MINUTES" to BuildConfig.WAKE_MAX_MINUTES,
+        "LOCAL_LLM_URL" to BuildConfig.LOCAL_LLM_URL,
+        "LOCAL_LLM_MODEL" to BuildConfig.LOCAL_LLM_MODEL,
     )
 
     fun settings(): (String) -> String? = { key -> values[key]?.takeIf { it.isNotBlank() } }

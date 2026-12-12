@@ -1,6 +1,7 @@
 package com.aigame
 
 import com.aiagent.lib.llm.AnthropicLlmClient
+import com.aiagent.lib.llm.LocalLlmClient
 import com.aiagent.lib.llm.RetryPolicy
 import com.aigame.orchestrator.Llms
 import com.aigame.objects.HostExamples
@@ -52,6 +53,7 @@ class AppServices(
 //  את מה שתלוי בפלטפורמה — התיקייה וטביעת הקול — כל אפליקציה בונה בעצמה.
 //
 //    מוח       Claude (ANTHROPIC_API_KEY) → llms. את HostOrchestrator בונה HostProcess
+//    מודל ביתי Ollama ברשת שלך (LOCAL_LLM_URL + LOCAL_LLM_MODEL) → llms. אף סוכן עוד לא משתמש בו
 //    שמיעה/קול Gemini (GOOGLE_API_KEY). בלעדיו: כתובית והקלדה
 //    קבצים     dataDir — הזיכרון, טביעות הקול, הקלטות
 // ============================================================
@@ -84,17 +86,17 @@ object ServiceWiring {
         )
     }
 
-    /** מתי הוא קם לבד: WAKE_MIN_MINUTES (ברירת מחדל 5) ו-WAKE_MAX_MINUTES (ברירת מחדל 10, לא פחות מהמינימום). */
+    /**
+     * מתי הוא קם לבד, כשלא נשמר טווח במסך הערב: WAKE_MIN_MINUTES (ברירת מחדל 5) ו-WAKE_MAX_MINUTES (ברירת
+     * מחדל 10, לא פחות מהמינימום). רק מה-.env של המחשב — האנדרואיד לא מעביר אותם, ושם זו תמיד ברירת המחדל.
+     */
     fun wakeSchedule(settings: (String) -> String?): WakeSchedule {
         val minMinutes = settings("WAKE_MIN_MINUTES")?.toLongOrNull() ?: 5
         val maxMinutes = (settings("WAKE_MAX_MINUTES")?.toLongOrNull() ?: 10).coerceAtLeast(minMinutes)
         return WakeSchedule(minMinutes * 60_000, maxMinutes * 60_000)
     }
 
-    /**
-     * רק Claude. Gemini כ-LLM והמודל המקומי לא בשימוש אצל אף סוכן — ו-LocalLlmClient
-     * משתמש ב-java.net.http, שאין באנדרואיד.
-     */
+    /** Claude, והמודל הביתי אם יש לו כתובת ושם. Gemini כ-LLM לא בשימוש אצל אף סוכן. */
     fun buildLlms(settings: (String) -> String?): Llms {
         val anthropicKey = settings("ANTHROPIC_API_KEY")
         if (anthropicKey == null) log.warn("אין ANTHROPIC_API_KEY — המארח לא יחשוב")
@@ -108,6 +110,22 @@ object ServiceWiring {
                     retry = PARTY_RETRY,
                 )
             },
+            local = localLlm(settings),
         )
     }
+
+    /** המודל הביתי (Ollama), כמו כל שרת אחר: כתובת ושם מודל מההגדרות. בלי כתובת — אין, וזה בסדר. */
+    private fun localLlm(settings: (String) -> String?): LocalLlmClient? {
+        val url = settings("LOCAL_LLM_URL")?.let(::serverUrl) ?: return null
+        val model = settings("LOCAL_LLM_MODEL")
+        if (model == null) {
+            log.warn("יש LOCAL_LLM_URL בלי LOCAL_LLM_MODEL — בלי המודל הביתי")
+            return null
+        }
+        log.info("המודל הביתי: {} ב-{}", model, url)
+        return LocalLlmClient(fastModel = model, baseUrl = url, retry = PARTY_RETRY)
+    }
+
+    /** הכתובת נכתבת ביד ומתחלפת — מספיק "192.168.0.10:11434". */
+    internal fun serverUrl(text: String): String = text.trim().let { if ("://" in it) it else "http://$it" }
 }
