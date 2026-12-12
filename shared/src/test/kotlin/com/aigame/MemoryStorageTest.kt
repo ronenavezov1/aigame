@@ -39,6 +39,15 @@ class MemoryStorageTest {
         val clock = MemoryStorage(dir).load().clock
         assertEquals(true, clock.roomListening)
         assertEquals(5, clock.roomPassMinutesOrDefault)
+        assertEquals(10, clock.roomWakeMinutesOrDefault)
+        assertEquals(3, clock.roomMomentMinutesOrDefault)
+    }
+
+    @Test
+    fun `a zero wake limit in a hand-edited party_json still means a minute`() {
+        Files.writeString(dir.resolve("party.json"), """{ "התחלה": 1000, "השכמה מהחדר כל דקות": 0 }""")
+
+        assertEquals(1, MemoryStorage(dir).load().clock.roomWakeMinutesOrDefault)
     }
 
     @Test

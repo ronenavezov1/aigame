@@ -1,5 +1,7 @@
 package com.aigame
 
+import com.aigame.objects.Ability
+import com.aigame.objects.Address
 import com.aigame.objects.Player
 import com.aigame.state.AppStateManager
 import com.aigame.state.HostMemoryState
@@ -30,6 +32,26 @@ class PlayersViewModelTest {
         val rows = toPlayersUi(memory, MicrophoneState(), VoiceprintState(), "בדיקון").rows
 
         assertEquals(listOf(PlayerRow("דנה", present = true, enrolled = true), PlayerRow("רוני", present = false, enrolled = false)), rows)
+    }
+
+    /** בלחיצה על השם — מה שהמארח יודע עליו. יכולת — עם מה שהיא עושה; כתובת לא ידועה — לא מוצגת. */
+    @Test
+    fun `a player's row carries what is saved about him`() {
+        val dana = Player(
+            "דנה", background = "מורה מחיפה", character = "נחושה", address = Address.FEMALE,
+            picks = 3, tasks = listOf("לשיר", "לרקוד"), abilities = listOf("חנינה"),
+        )
+
+        val row = toPlayersUi(HostMemoryState(players = mapOf("דנה" to dana, "רוני" to Player("רוני"))), MicrophoneState(), VoiceprintState(), "בדיקון").rows
+
+        assertEquals(
+            PlayerRow(
+                "דנה", present = true, enrolled = false, address = "נקבה", background = "מורה מחיפה", character = "נחושה",
+                abilities = listOf("חנינה — ${Ability.PARDON.description}"), tasks = listOf("לשיר", "לרקוד"), picks = 3,
+            ),
+            row[0],
+        )
+        assertEquals("", row[1].address)
     }
 
     @Test

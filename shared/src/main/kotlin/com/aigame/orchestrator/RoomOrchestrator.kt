@@ -14,11 +14,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private val CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
-/**
- * לכל היותר הערה אחת מהחדר בכל ROOM_WAKE_COOLDOWN_MINUTES דקות — חוץ מפנייה ישירה אליו, שתמיד מעירה:
- * כל הערה היא תור מלא של המארח על Opus, והכפתור נעול בזמן שהוא חושב.
- */
-const val ROOM_WAKE_COOLDOWN_MINUTES = 10
 
 // ============================================================
 //  הסוכן המאזין: עובר על מה שנשמע בחדר מאז הסבב הקודם.
@@ -27,10 +22,10 @@ const val ROOM_WAKE_COOLDOWN_MINUTES = 10
 //  בונה אותו מחדש — קלט נכנס, ושום דבר לא נשאר אצלו. הוא לא מדבר; מה
 //  שהוא עושה — דרך הכלים:
 //
-//    save_moment     רגע ששווה להזכיר → יומן הרגעים
+//    save_moment     רגע ששווה להזכיר → יומן הרגעים. לא יותר מפעם בכמה דקות (מסך הערב)
 //    update_player   רקע ואופי של שחקן שנמצא פה
 //    wake_host       מעיר את המארח שיגיב: פנו אליו — תמיד; דיברו עליו, או קרה
-//                    משהו — לעתים רחוקות, ונאכף כאן בקוד
+//                    משהו — לא יותר מפעם בכמה דקות (מסך הערב), ונאכף כאן בקוד
 // ============================================================
 
 class RoomOrchestrator(private val context: RoomOrchestratorContext) {
@@ -93,13 +88,16 @@ class RoomOrchestrator(private val context: RoomOrchestratorContext) {
             אתה מקשיב בשקט לערב משחקי שתייה של חבורת חברים. אתה לא מדבר עם אף אחד.
             מה שנשמע בחדר מגיע אליך כתמלול של מיקרופון אחד — בלי שמות של מי שדיבר, ועם טעויות.
             מה שאתה עושה, רק דרך הכלים:
-            - save_moment: רגע ששווה להזכיר אחר כך — מצחיק, מביך, הצהרה, הישג, ריב, סוד שנפלט. לא פטפוט רגיל.
-              משפט אחד, עם השמות כשהם ידועים. אל תשמור רגע שכבר נשמר.
+            - save_moment: כל מה שהמארח יוכל להשתמש בו אחר כך — מצחיק, מביך, הצהרה, הישג, ריב, סוד שנפלט,
+              סיפור שמישהו סיפר, תוכנית, דעה, משהו שמישהו אמר על מישהו אחר. בספק — שמור. רק פטפוט ריק
+              ("תעביר את הבקבוק", "מה השעה") — לא. משפט אחד, עם השמות כשהם ידועים. אל תשמור רגע שכבר נשמר.
+              רגע אחד בכל כמה דקות: אם יש כמה — שמור את הכי טוב. מוקדם מדי — הכלי יגיד.
             - update_player: מידע ברור על שחקן שנמצא פה — רק כשהשם שלו נאמר, ורק מה שבאמת נאמר. אל תנחש מי דיבר.
             - wake_host: מעיר את המארח, שיגיב בקול. בשלושה מקרים, עם הסיבה ב-why:
               "פנו אליו" — מישהו קרא לו בשם, שאל אותו, ביקש ממנו, או ענה לו. תמיד — גם אם הוא הוער לא מזמן.
               "דיברו עליו" — מדברים עליו, לא אליו.
-              "קרה משהו" — משהו שהוא צריך להגיב עליו עכשיו: כוסית, הצהרה, מישהו שמשתמט ממשימה שקיבל, ריב. לעתים רחוקות.
+              "קרה משהו" — משהו שהוא היה רוצה להגיב עליו עכשיו: כוסית, הצהרה, מישהו שמשתמט ממשימה שקיבל, ריב,
+              רגע מצחיק או מביך. אל תתבייש להעיר אותו — אם הוער לא מזמן, הכלי יגיד לך.
               ב-what: מי אמר מה — כשאפשר, במילים שנאמרו. לכל היותר פעם אחת בסבב.
               מה שכבר מופיע בשיחה עם המארח — הוא כבר שמע וענה. אל תעיר אותו על זה שוב.
             אם לא קרה שום דבר ששווה משהו — אל תעשה כלום, וענה "אין חדש".
@@ -120,6 +118,11 @@ private class SaveMomentAction(private val context: RoomOrchestratorContext) : A
     override suspend fun perform(agentId: String, args: Map<String, Any>): String {
         val what = args["what"]?.toString()?.trim().orEmpty()
         if (what.isEmpty()) return "לא נשמר — ריק."
+        // שהרגעים לא יתפוצצו: לא יותר מרגע אחד בכל כמה דקות, לפי מסך הערב.
+        val limit = context.memory.clock.roomMomentMinutesOrDefault
+        context.minutesSinceLastMoment()?.let { minutes ->
+            if (minutes < limit) return "לא נשמר — רגע נשמר לפני $minutes דקות. אפשר שוב אחרי $limit דקות; בכל פעם — רק הרגע הכי טוב."
+        }
         context.addMoment(what)
         return "נשמר."
     }
@@ -158,7 +161,10 @@ private const val ABOUT = "דיברו עליו"
 private const val EVENT = "קרה משהו"
 private val REASONS = listOf(ADDRESSED, ABOUT, EVENT)
 
-/** פעם אחת בסבב. פנו אליו — תמיד; כל סיבה אחרת — לא פחות מ-ROOM_WAKE_COOLDOWN_MINUTES דקות מההערה הקודמת. */
+/**
+ * פעם אחת בסבב. פנו אליו — תמיד; כל סיבה אחרת — לא פחות מ"השכמה מהחדר כל ... דקות" (מסך הערב) מההערה
+ * הקודמת: כל הערה היא תור מלא של המארח על Opus, והכפתור נעול בזמן שהוא חושב.
+ */
 private class WakeHostAction(private val context: RoomOrchestratorContext) : Action {
 
     private val woke = AtomicBoolean(false)
@@ -177,10 +183,11 @@ private class WakeHostAction(private val context: RoomOrchestratorContext) : Act
         if (what.isEmpty()) return "לא — ריק."
         val why = args["why"]?.toString()?.trim().orEmpty()
         if (why !in REASONS) return "לא הוער — הסיבה צריכה להיות בדיוק אחת מאלה: ${REASONS.joinToString { "\"$it\"" }}."
-        // מי שפנה אליו מצפה לתשובה — בלי הגבלה. השאר — לא יותר מפעם ב-ROOM_WAKE_COOLDOWN_MINUTES דקות.
+        // מי שפנה אליו מצפה לתשובה — בלי הגבלה. השאר — לא יותר מפעם בכמה דקות, לפי מסך הערב.
+        val limit = context.memory.clock.roomWakeMinutesOrDefault
         if (why != ADDRESSED) context.minutesSinceHostWoke()?.let { minutes ->
-            if (minutes < ROOM_WAKE_COOLDOWN_MINUTES) {
-                return "לא עכשיו — הערת אותו לפני $minutes דקות. אפשר שוב אחרי $ROOM_WAKE_COOLDOWN_MINUTES דקות."
+            if (minutes < limit) {
+                return "לא עכשיו — הערת אותו לפני $minutes דקות. אפשר שוב אחרי $limit דקות."
             }
         }
         if (!context.hostIsFree()) return "המארח לא פנוי עכשיו — מדבר עם מישהו, או שההקשבה כובתה. לא הוער; אפשר לנסות בסבב הבא."

@@ -19,6 +19,9 @@ interface RoomOrchestratorContext {
     /** רגע מהערב — עם השעה של עכשיו. */
     fun addMoment(what: String)
 
+    /** כמה דקות עברו מהרגע האחרון שנשמר. null = עוד אין רגעים הערב. */
+    fun minutesSinceLastMoment(): Long?
+
     /** עדכון של שחקן קיים, לפי שם. */
     fun addPlayer(player: Player)
 

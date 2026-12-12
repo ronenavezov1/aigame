@@ -1,6 +1,7 @@
 package com.aigame
 
 import com.aigame.devices.Microphone
+import com.aigame.objects.FillerExamples
 import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.WakeSchedule
@@ -127,7 +128,7 @@ fun testApp(
     memory: MemoryStore = InMemoryMemoryStore(),
     microphone: Microphone = FakeMicrophone(),
 ) = AppRepository(
-    stateManager, false, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer, microphone, memory, InMemoryDataFiles(), "בדיקון", DEFAULT_WAKE,
+    stateManager, false, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer, microphone, memory, InMemoryDataFiles(), "בדיקון", FillerExamples(), DEFAULT_WAKE,
 )
 
 /** WAV של 16kHz: [silentSeconds] שניות שקט, ואחריהן [voiceSeconds] שניות של צליל בעוצמה [amplitude] (0..1). */

@@ -26,6 +26,31 @@ class PartyViewModelTest {
     private fun ui(host: HostState = HostState(), mic: MicrophoneState = MicrophoneState(), env: EnvironmentState = EnvironmentState()) =
         toPartyUi(host, mic, env, VoiceprintState(), "בדיקון")
 
+    /** ישן, אבל מקשיב לחדר — מציץ מדי פעם בעין אחת. ער, או שההקשבה כבויה — לא. */
+    @Test
+    fun `he peeks only while he sleeps and the room is listened to`() {
+        fun peeks(phase: Phase, roomListening: Boolean) =
+            toPartyUi(HostState(phase = phase), MicrophoneState(), EnvironmentState(), VoiceprintState(), "בדיקון", roomListening).face.peeks
+
+        assertTrue(peeks(Phase.SLEEPING, roomListening = true))
+        assertFalse(peeks(Phase.SLEEPING, roomListening = false))
+        assertFalse(peeks(Phase.AWAKE, roomListening = true))
+    }
+
+    @Test
+    fun `the room switch reaches the face`() = runTest {
+        val app = testApp(AppStateManager())
+        val viewModel = PartyViewModel(app, CoroutineScope(StandardTestDispatcher(testScheduler)))
+        runCurrent()
+        assertTrue(viewModel.state.value.face.peeks)
+
+        app.memory.setRoomListening(false)
+        runCurrent()
+
+        assertFalse(viewModel.state.value.face.peeks)
+        viewModel.close()
+    }
+
     @Test
     fun `the microphone level comes from the state`() {
         assertEquals(0.4f, ui(mic = MicrophoneState(level = 0.4f)).micLevel)
@@ -81,21 +106,6 @@ class PartyViewModelTest {
     @Test
     fun `a saturated recording shows up in the notice`() {
         assertTrue(ui(env = EnvironmentState(isMicrophoneTooLoud = true)).notice!!.startsWith("המיקרופון חזק מדי"))
-    }
-
-    @Test
-    fun `the ear shows while the room switch is on`() = runTest {
-        val stateManager = AppStateManager()
-        val app = testApp(stateManager)
-        val viewModel = PartyViewModel(app, CoroutineScope(StandardTestDispatcher(testScheduler)))
-        runCurrent()
-        assertTrue(viewModel.state.value.roomListening)
-
-        app.memory.setRoomListening(false)
-        runCurrent()
-
-        assertFalse(viewModel.state.value.roomListening)
-        viewModel.close()
     }
 
     /** ה-ViewModel רץ ב-scope משלו: עוקב אחרי ה-states, ואחרי close מפסיק. */

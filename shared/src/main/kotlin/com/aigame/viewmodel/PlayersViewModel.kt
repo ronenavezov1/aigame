@@ -1,5 +1,7 @@
 package com.aigame.viewmodel
 
+import com.aigame.objects.Ability
+import com.aigame.objects.Address
 import com.aigame.repository.AppRepository
 import com.aigame.state.HostMemoryState
 import com.aigame.state.MicrophoneState
@@ -31,8 +33,24 @@ data class PlayersUi(
     val problem: String? = null,
 )
 
-/** שורה במסך: שחקן, האם הוא כאן, והאם יש לו טביעת קול. */
-data class PlayerRow(val name: String, val present: Boolean, val enrolled: Boolean)
+/**
+ * שורה במסך: שחקן, האם הוא כאן, והאם יש לו טביעת קול. והשאר — מה שהמארח יודע עליו, נפתח
+ * בלחיצה על השם. משימות — שקיבל: אם ביצע, לא נשמר.
+ */
+data class PlayerRow(
+    val name: String,
+    val present: Boolean,
+    val enrolled: Boolean,
+    /** "זכר" / "נקבה". לא ידוע — ריק. */
+    val address: String = "",
+    val background: String = "",
+    val character: String = "",
+    /** "שם — מה היא עושה". */
+    val abilities: List<String> = emptyList(),
+    val tasks: List<String> = emptyList(),
+    /** כמה פעמים נבחר בהגרלה. */
+    val picks: Int = 0,
+)
 
 sealed interface PlayersEvent {
     /** "נמצא" / "הלך". */
@@ -77,7 +95,19 @@ class PlayersViewModel(
 /** טהור: אותו קלט, אותו פלט. */
 internal fun toPlayersUi(memory: HostMemoryState, mic: MicrophoneState, voices: VoiceprintState, hostName: String): PlayersUi = PlayersUi(
     hostName = hostName,
-    rows = memory.players.values.map { PlayerRow(it.name, present = it.present, enrolled = it.voiceprint != null) },
+    rows = memory.players.values.map { player ->
+        PlayerRow(
+            player.name,
+            present = player.present,
+            enrolled = player.voiceprint != null,
+            address = player.address.takeIf { it != Address.UNKNOWN }?.hebrew.orEmpty(),
+            background = player.background,
+            character = player.character,
+            abilities = player.abilities.map { name -> Ability.parse(name)?.let { "${it.hebrew} — ${it.description}" } ?: name },
+            tasks = player.tasks,
+            picks = player.picks,
+        )
+    },
     enrolling = voices.enrolling,
     recording = voices.enrolling != null && mic.isListening,
     processing = voices.enrolling != null && mic.isUnderstanding,

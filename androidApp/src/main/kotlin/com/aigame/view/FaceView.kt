@@ -13,7 +13,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -31,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.aigame.state.Expression
 import com.aigame.viewmodel.FaceMode
 import com.aigame.viewmodel.FaceUi
+import kotlin.math.max
 import kotlinx.coroutines.delay
 import kotlin.math.min
 import kotlin.random.Random
@@ -41,10 +44,13 @@ import kotlin.random.Random
 //
 //  כל מה שמשתנה מגיע מ-FaceUi. העוצמות מגיעות מהמכשירים של המסך:
 //  micLevel מהמיקרופון (הטבעת), mouthOpen מהרמקול (הפה). מה שחי רק
-//  כאן הוא תנועה טהורה: מצמוץ, נשימה בשינה, נקודות החשיבה.
+//  כאן הוא תנועה טהורה: מצמוץ, נשימה בשינה, הצצה (ולפעמים הסתכלות לצדדים), נקודות החשיבה.
 // ============================================================
 
 val FaceBackground = Color(0xFF0B0B12)
+
+/** כמה העין נפתחת כשהוא מציץ מתוך שינה: חצי פחות קצת. */
+private const val PEEK_OPEN = 0.4f
 
 @Composable
 fun FaceView(face: FaceUi, micLevel: Float, mouthOpen: Float, modifier: Modifier = Modifier) {
@@ -63,6 +69,39 @@ fun FaceView(face: FaceUi, micLevel: Float, mouthOpen: Float, modifier: Modifier
         }
     }
 
+    // ישן, אבל מקשיב לחדר: מדי פעם עין אחת נפתחת חצי, מציצה רגע, ונסגרת. בערך פעם בשלוש
+    // ההצצה הופכת להסתכלות: גם העין השנייה נפתחת, ושתיהן מסתכלות ימינה ואז שמאלה.
+    val peek = remember { Animatable(0f) }
+    val second = remember { Animatable(0f) }
+    val glance = remember { Animatable(0f) } // ‎-1 שמאלה, 1 ימינה
+    var peekSide by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(face.peeks) {
+        if (!face.peeks) {
+            peek.snapTo(0f)
+            second.snapTo(0f)
+            glance.snapTo(0f)
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(Random.nextLong(5_000, 12_000))
+            peekSide = if (Random.nextBoolean()) 1f else -1f
+            peek.animateTo(1f, tween(220))
+            if (Random.nextInt(3) == 0) {
+                delay(300)
+                second.animateTo(1f, tween(200))
+                glance.animateTo(1f, tween(350))
+                delay(400)
+                glance.animateTo(-1f, tween(550))
+                delay(400)
+                glance.animateTo(0f, tween(300))
+                second.animateTo(0f, tween(180))
+            } else {
+                delay(Random.nextLong(700, 1_500))
+            }
+            peek.animateTo(0f, tween(180))
+        }
+    }
+
     val loop = rememberInfiniteTransition()
     val breathe by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2_600), RepeatMode.Reverse))
     val spin by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing)))
@@ -70,15 +109,18 @@ fun FaceView(face: FaceUi, micLevel: Float, mouthOpen: Float, modifier: Modifier
     val textMeasurer = rememberTextMeasurer()
 
     Canvas(modifier) {
-        val u = min(size.width, size.height) / 10f
+        // יחידת הגודל. הנקודות וה-zzz מגיעים עד בערך 5.8u ימינה מהמרכז — ברוחב של 12u הם
+        // נשארים בתוך המסך גם בטלפון לאורך. בטאבלט לרוחב הגובה קובע, כמו קודם.
+        val u = min(size.width / 12f, size.height / 10f)
         val center = Offset(size.width / 2, size.height * 0.46f)
 
         val look = if (face.mode == FaceMode.THINKING) Offset(u * 0.5f, -u * 0.6f) else Offset.Zero
         val openness = awake * (1f - blink.value)
 
         for (side in listOf(-1f, 1f)) {
-            val eyeCenter = Offset(center.x + side * u * 2.4f, center.y - u * 0.6f) + look
-            drawEye(eyeCenter, side, u, face, openness, mic, breathe, color)
+            val eyeCenter = Offset(center.x + side * u * 2.4f + glance.value * u * 0.6f, center.y - u * 0.6f) + look
+            val eyeOpen = max(openness, (if (side == peekSide) peek.value else second.value) * PEEK_OPEN)
+            drawEye(eyeCenter, side, u, face, eyeOpen, mic, breathe, color)
         }
 
         drawMouth(Offset(center.x, center.y + u * 2.1f), u, face, mouth, color)
@@ -135,19 +177,22 @@ private fun DrawScope.drawEye(
         return
     }
 
-    val happy = face.expression == Expression.HAPPY || face.expression == Expression.LAUGHING
+    // בשינה (עין שמציצה) — עין רגילה, בלי ההבעה שנשארה מלפני שנרדם, ונפתחת מהקו של העין העצומה.
+    val expression = if (face.mode == FaceMode.SLEEPING) Expression.NEUTRAL else face.expression
+    val o = if (face.mode == FaceMode.SLEEPING) Offset(c.x, c.y + u * 0.4f + breathe * u * 0.12f) else c
+    val happy = expression == Expression.HAPPY || expression == Expression.LAUGHING
     if (happy && face.mode != FaceMode.LISTENING) {
         // ^ ^ — קשת הפוכה.
-        drawArc(color, 200f, 140f, false, Offset(c.x - w / 2, c.y - u * 0.4f), Size(w, u * 1.6f), style = stroke)
+        drawArc(color, 200f, 140f, false, Offset(o.x - w / 2, o.y - u * 0.4f), Size(w, u * 1.6f), style = stroke)
         return
     }
 
     val scale = when {
         face.mode == FaceMode.LISTENING -> 1.12f + mic * 0.18f
-        face.expression == Expression.SURPRISED -> 1.25f
+        expression == Expression.SURPRISED -> 1.25f
         else -> 1f
     }
-    val squint = when (face.expression) {
+    val squint = when (expression) {
         Expression.SUSPICIOUS -> if (side > 0) 0.35f else 0.9f
         Expression.BORED -> 0.45f
         Expression.EVIL -> 0.75f
@@ -155,13 +200,13 @@ private fun DrawScope.drawEye(
     }
     val h = u * 2.3f * scale * openness * squint
     val ew = w * scale
-    drawRoundRect(color, Offset(c.x - ew / 2, c.y - h / 2), Size(ew, h), CornerRadius(ew * 0.45f))
+    drawRoundRect(color, Offset(o.x - ew / 2, o.y - h / 2), Size(ew, h), CornerRadius(ew * 0.45f))
 
     // גבה כועסת: משולש בצבע הרקע חותך את הפינה הפנימית העליונה.
-    if (face.expression == Expression.EVIL) {
-        val inner = c.x - side * ew / 2
-        val outer = c.x + side * ew / 2
-        val top = c.y - h / 2 - u * 0.1f
+    if (expression == Expression.EVIL) {
+        val inner = o.x - side * ew / 2
+        val outer = o.x + side * ew / 2
+        val top = o.y - h / 2 - u * 0.1f
         drawPath(
             Path().apply {
                 moveTo(inner - side * u * 0.2f, top)

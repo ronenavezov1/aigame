@@ -1,6 +1,7 @@
 package com.aigame.repository
 
 import com.aigame.devices.Microphone
+import com.aigame.objects.FillerExamples
 import com.aigame.objects.WakeSchedule
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.speech.SpeechToText
@@ -42,6 +43,8 @@ class AppRepository(
     files: DataFiles,
     /** השם של המארח — מ-style-examples.json. הולך למסך ולזיהוי הדיבור. */
     val hostName: String,
+    /** משפטי ההמתנה והקול שלהם — מ-filler-examples.json. */
+    fillerExamples: FillerExamples,
     /** טווח ההתעוררות מההגדרות (.env). טווח שנשמר בפאנל גובר עליו. */
     val defaultWake: WakeSchedule,
 ) : AutoCloseable {
@@ -67,7 +70,7 @@ class AppRepository(
     val voice = VoiceRepository(tts)
 
     // משפטי ההמתנה. ההקלטה שלהם רצה ברקע — ב-HostProcess.
-    val fillers = FillerRepository(tts, files)
+    val fillers = FillerRepository(tts, files, fillerExamples)
 
     val host = HostRepository(appStateManager)
     val microphone = MicrophoneRepository(appStateManager, files, microphoneDevice)

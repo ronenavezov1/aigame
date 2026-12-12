@@ -10,6 +10,7 @@ import com.aiagent.lib.llm.LlmSendException
 import com.aiagent.lib.llm.ModelTier
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.FillerExamples
 import com.aigame.objects.HostEvent
 import com.aigame.objects.Player
 import com.aigame.objects.SpeakerGuess
@@ -118,7 +119,7 @@ class HostProcessTest {
         val tts = object : TextToSpeech {
             override suspend fun synthesize(text: String, style: SpeechStyle) = text.toByteArray()
         }
-        val fillers = FillerRepository(tts, FolderDataFiles(dir)).also { it.prepare() }
+        val fillers = FillerRepository(tts, FolderDataFiles(dir), FillerExamples(thinking = listOf("רגע."), misheard = listOf("מה?"))).also { it.prepare() }
         val llm = ScriptedLlm { error("לא אמור להיקרא") }
         val party = TestParty(this, llm, dir, fillers).also { parties += it }
 
@@ -134,7 +135,7 @@ class HostProcessTest {
         val tts = object : TextToSpeech {
             override suspend fun synthesize(text: String, style: SpeechStyle) = text.toByteArray()
         }
-        val fillers = FillerRepository(tts, FolderDataFiles(dir)).also { it.prepare() }
+        val fillers = FillerRepository(tts, FolderDataFiles(dir), FillerExamples(thinking = listOf("רגע."), misheard = listOf("מה?"))).also { it.prepare() }
         val party = TestParty(this, ScriptedLlm { LlmResponse(textReply = "תשובה.") }, dir, fillers).also { parties += it }
 
         party.host.hear("היי")

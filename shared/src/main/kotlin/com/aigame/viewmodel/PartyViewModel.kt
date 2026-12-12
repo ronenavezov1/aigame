@@ -43,13 +43,13 @@ data class PartyUi(
     val canTalk: Boolean = true,
     /** עוצמת המיקרופון בזמן שהכפתור מקליט, 0..1: הטבעת סביב הפרצוף, והפס באיתחול. */
     val micLevel: Float = 0f,
-    /** ההקשבה לחדר פועלת — 👂 ליד הפרצוף, כדי שכולם יידעו שמקשיבים להם. */
-    val roomListening: Boolean = false,
 )
 
 data class FaceUi(
     val mode: FaceMode = FaceMode.SLEEPING,
     val expression: Expression = Expression.NEUTRAL,
+    /** ישן, אבל ההקשבה לחדר פועלת: מדי פעם מציץ בעין אחת — שיידעו שמקשיבים להם. */
+    val peeks: Boolean = false,
 )
 
 /** מה הפרצוף עושה. "מקשיב" גובר על השאר — זה מה שמי שמחזיק את הכפתור צריך לראות. */
@@ -84,7 +84,10 @@ class PartyViewModel(
         }.stateIn(
             scope,
             SharingStarted.Eagerly,
-            toPartyUi(states.hostState.value, states.microphoneState.value, states.environmentState.value, states.voiceprintState.value, appRepository.hostName, states.hostMemoryState.value.clock.roomListening),
+            toPartyUi(
+                states.hostState.value, states.microphoneState.value, states.environmentState.value, states.voiceprintState.value,
+                appRepository.hostName, states.hostMemoryState.value.clock.roomListening,
+            ),
         )
 
     fun onEvent(event: PartyEvent) {
@@ -107,26 +110,25 @@ internal fun toPartyUi(
     voices: VoiceprintState,
     hostName: String,
     roomListening: Boolean = false,
-): PartyUi = PartyUi(
-    hostName = hostName,
-    face = FaceUi(
-        mode = when {
-            mic.isListening -> FaceMode.LISTENING
-            mic.isUnderstanding || host.phase == Phase.THINKING -> FaceMode.THINKING
-            host.phase == Phase.SPEAKING -> FaceMode.SPEAKING
-            host.phase == Phase.AWAKE -> FaceMode.AWAKE
-            else -> FaceMode.SLEEPING
-        },
-        expression = host.expression,
-    ),
-    subtitle = host.subtitle,
-    speech = host.utterance.takeIf { host.phase == Phase.SPEAKING },
-    notice = noticeOf(env),
-    // באיתחול מקליטים רק בכפתורים של מסך השחקנים — רווח ולחיצה על הפרצוף לא יקטעו את ההקראה.
-    canTalk = voices.enrolling == null && !mic.isUnderstanding && host.phase != Phase.THINKING && host.phase != Phase.SPEAKING,
-    micLevel = mic.level,
-    roomListening = roomListening,
-)
+): PartyUi {
+    val mode = when {
+        mic.isListening -> FaceMode.LISTENING
+        mic.isUnderstanding || host.phase == Phase.THINKING -> FaceMode.THINKING
+        host.phase == Phase.SPEAKING -> FaceMode.SPEAKING
+        host.phase == Phase.AWAKE -> FaceMode.AWAKE
+        else -> FaceMode.SLEEPING
+    }
+    return PartyUi(
+        hostName = hostName,
+        face = FaceUi(mode, host.expression, peeks = mode == FaceMode.SLEEPING && roomListening),
+        subtitle = host.subtitle,
+        speech = host.utterance.takeIf { host.phase == Phase.SPEAKING },
+        notice = noticeOf(env),
+        // באיתחול מקליטים רק בכפתורים של מסך השחקנים — רווח ולחיצה על הפרצוף לא יקטעו את ההקראה.
+        canTalk = voices.enrolling == null && !mic.isUnderstanding && host.phase != Phase.THINKING && host.phase != Phase.SPEAKING,
+        micLevel = mic.level,
+    )
+}
 
 /** מה לא מחובר, בשורה אחת. null = הכל תקין. */
 private fun noticeOf(env: EnvironmentState): String? = listOfNotNull(

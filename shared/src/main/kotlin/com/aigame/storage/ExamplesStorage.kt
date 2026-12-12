@@ -1,6 +1,7 @@
 package com.aigame.storage
 
 import com.aigame.objects.DEFAULT_HOST_NAME
+import com.aigame.objects.FillerExamples
 import com.aigame.objects.HostExamples
 import com.aigame.objects.StyleExamples
 import com.aigame.objects.TaskExample
@@ -16,6 +17,7 @@ private val log = LoggerFactory.getLogger("ExamplesStorage")
 //
 //      task-examples.json    משימות לדוגמה
 //      style-examples.json   השם שלו, ומשפטים וסלנג באופי שלו
+//      filler-examples.json  משפטי ההמתנה ("רגע, אני חושב", "לא הבנתי"), והקול שלהם
 //
 //  נקראים פעם אחת בהדלקה. קובץ חסר או פגום — בלי הדוגמאות שבו,
 //  והסוכן מסתדר בלעדיהן (ExamplesStorageTest יתפוס את זה קודם).
@@ -33,12 +35,19 @@ object ExamplesStorage {
     fun load(): HostExamples {
         val tasks = read("task-examples.json", ListSerializer(TaskExample.serializer())).orEmpty()
         val style = read("style-examples.json", StyleExamples.serializer()) ?: StyleExamples()
+        val fillers = read("filler-examples.json", FillerExamples.serializer()) ?: FillerExamples()
         return HostExamples(
             tasks = tasks.filter { it.text.isNotBlank() },
             style = style.copy(
                 name = style.name.trim().ifEmpty { DEFAULT_HOST_NAME },
                 lines = style.lines.filter { it.isNotBlank() },
                 slang = style.slang.filter { it.isNotBlank() },
+            ),
+            fillers = fillers.copy(
+                thinking = fillers.thinking.filter { it.isNotBlank() },
+                misheard = fillers.misheard.filter { it.isNotBlank() },
+                voice = fillers.voice.trim(),
+                delivery = fillers.delivery.trim(),
             ),
         )
     }

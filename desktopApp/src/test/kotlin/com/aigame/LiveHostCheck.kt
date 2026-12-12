@@ -1,6 +1,7 @@
 package com.aigame
 
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.FillerExamples
 import com.aigame.objects.HostEvent
 import com.aigame.objects.SpeakerGuess
 import com.aigame.process.HostProcess
@@ -48,7 +49,7 @@ class LiveHostCheck {
             val llms = ServiceWiring.buildLlms { Env.get(it) }
             check(llms.claude != null) { "אין ANTHROPIC_API_KEY ב-.env" }
             val voice = VoiceRepository(NoTextToSpeech)
-            val fillers = FillerRepository(NoTextToSpeech, FolderDataFiles(dir))
+            val fillers = FillerRepository(NoTextToSpeech, FolderDataFiles(dir), FillerExamples())
             val host = HostRepository(appStateManager)
             HostProcess(scope, appStateManager, host, memory, voice, fillers, llms, ExamplesStorage.load()).start()
 

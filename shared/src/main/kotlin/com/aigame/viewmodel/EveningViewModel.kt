@@ -34,6 +34,12 @@ data class EveningUi(
     val roomListening: Boolean = true,
     /** כל כמה דקות הסוכן המאזין עובר על מה שנשמע. */
     val roomPassMinutes: Int = 5,
+    /** הסוכן המאזין מעיר את המארח לכל היותר פעם בכמה דקות. */
+    val roomWakeMinutes: Int = 10,
+    /** בין רגע לרגע שהסוכן המאזין שומר — לפחות כמה דקות. */
+    val roomMomentMinutes: Int = 3,
+    /** הרגעים של הערב — מה שהסוכן המקשיב שמר. "HH:mm · מה קרה", החדש למעלה. */
+    val moments: List<String> = emptyList(),
 )
 
 sealed interface EveningEvent {
@@ -50,6 +56,12 @@ sealed interface EveningEvent {
 
     /** "שמור" ליד "הסוכן עובר על מה שנשמע כל ... דקות". */
     data class SetRoomPassMinutes(val minutes: Int) : EveningEvent
+
+    /** "שמור" ליד "השכמה מהחדר כל ... דקות". */
+    data class SetRoomWakeMinutes(val minutes: Int) : EveningEvent
+
+    /** "שמור" ליד "רגע לזכור כל ... דקות". */
+    data class SetRoomMomentMinutes(val minutes: Int) : EveningEvent
 
     /** "ערב חדש", אחרי אישור. */
     data object NewEvening : EveningEvent
@@ -72,6 +84,8 @@ class EveningViewModel(
             is EveningEvent.SetWakeRange -> appRepository.memory.setWakeRange(event.minMinutes, event.maxMinutes)
             is EveningEvent.SetRoomListening -> appRepository.memory.setRoomListening(event.on)
             is EveningEvent.SetRoomPassMinutes -> appRepository.memory.setRoomPassMinutes(event.minutes)
+            is EveningEvent.SetRoomWakeMinutes -> appRepository.memory.setRoomWakeMinutes(event.minutes)
+            is EveningEvent.SetRoomMomentMinutes -> appRepository.memory.setRoomMomentMinutes(event.minutes)
             EveningEvent.NewEvening -> appRepository.memory.newEvening()
         }
     }
@@ -90,5 +104,8 @@ internal fun toEveningUi(memory: HostMemoryState, defaultWake: WakeSchedule): Ev
         wakeMaxMinutes = (wake.maxMs / 60_000).toInt(),
         roomListening = memory.clock.roomListening,
         roomPassMinutes = memory.clock.roomPassMinutesOrDefault,
+        roomWakeMinutes = memory.clock.roomWakeMinutesOrDefault,
+        roomMomentMinutes = memory.clock.roomMomentMinutesOrDefault,
+        moments = memory.moments.sortedByDescending { it.at }.map { "${clockText(it.at, seconds = false)} · ${it.what}" },
     )
 }

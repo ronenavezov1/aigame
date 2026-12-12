@@ -1,6 +1,7 @@
 package com.aigame
 
 import com.aigame.objects.TaskExample
+import com.aigame.speech.SpeechVoice
 import com.aigame.storage.ExamplesStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,6 +17,15 @@ class ExamplesStorageTest {
         assertTrue(examples.tasks.all { it.players.isNotBlank() }, "משימה בלי \"שחקנים\"")
         assertTrue(examples.style.slang.none { it.isBlank() }, "סלנג ריק הגיע לסוכן")
         assertTrue(examples.style.lines.isNotEmpty(), "style-examples.json ריק או שבור")
+    }
+
+    @Test
+    fun `the filler lines you wrote load`() {
+        val fillers = ExamplesStorage.load().fillers
+        assertTrue(fillers.thinking.isNotEmpty(), "filler-examples.json: אין משפטים \"בזמן שהוא חושב\"")
+        assertTrue(fillers.misheard.isNotEmpty(), "filler-examples.json: אין משפטים \"כשלא הבין\"")
+        assertTrue((fillers.thinking + fillers.misheard).none { it.isBlank() }, "משפט ריק הגיע להקלטה")
+        assertTrue(SpeechVoice.parse(fillers.voice) != null, "filler-examples.json: קול לא מוכר: ${fillers.voice}")
     }
 
     @Test

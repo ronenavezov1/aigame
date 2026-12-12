@@ -34,7 +34,9 @@ class RoomProcessTest {
     private val appStateManager = AppStateManager()
     private val mic = FakeMicrophone(next = { roomChunk(silentSeconds = 60) })
     private val microphone = MicrophoneRepository(appStateManager, InMemoryDataFiles(), mic)
-    private val memory = MemoryRepository(appStateManager, InMemoryMemoryStore())
+    // השעון של הזיכרון (מתי נשמר רגע). בדיקה שצריכה — מחליפה לזמן המדומה.
+    private var memoryClock: () -> Long = System::currentTimeMillis
+    private val memory = MemoryRepository(appStateManager, InMemoryMemoryStore(), now = { memoryClock() })
     private val room = RoomRepository(appStateManager)
     private val host = HostRepository(appStateManager)
     private val stt = CountingStt("דנה נשבעה שהיא לא שותה יותר")
@@ -279,6 +281,28 @@ class RoomProcessTest {
         runCurrent()
 
         assertTrue(woken.isEmpty())
+    }
+
+    /** רגע לזכור כל 7 דקות, סבב כל 5: נשמר בסבב הראשון, לא בשני (5 דקות), ושוב בשלישי (10). */
+    @Test
+    fun `the room saves a moment at most once in the moments limit`() = runTest {
+        memoryClock = { testScheduler.currentTime }
+        memory.setRoomMomentMinutes(7)
+        start(ScriptedLlm { history ->
+            if (history.last() is AgentHistory.UserInput) LlmResponse(functionCalls = listOf(FunctionCall("save_moment", mapOf("what" to "כוסית"))))
+            else LlmResponse(textReply = "סיימתי")
+        })
+
+        room.addHeard("לחיים!")
+        advanceTimeBy(pass + 1)
+        runCurrent()
+        repeat(2) {
+            room.addHeard("לחיים!")
+            advanceTimeBy(pass)
+            runCurrent()
+        }
+
+        assertEquals(listOf(pass, 3 * pass), appStateManager.hostMemoryState.value.moments.map { it.at })
     }
 
     @Test

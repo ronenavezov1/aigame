@@ -60,7 +60,7 @@ fun main() {
     val microphone = JavaSoundMicrophone()
     val app = AppRepository(
         stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer, microphone,
-        services.memoryStore, services.files, services.hostName, services.wakeSchedule,
+        services.memoryStore, services.files, services.hostName, services.examples.fillers, services.wakeSchedule,
     )
 
     // התהליכים, לפי סדר ההפעלה: מי שמאזין לפני מי ששולח. SupervisorJob: תהליך

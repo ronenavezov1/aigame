@@ -24,7 +24,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :desktopApp:run
 |---|---|
 | רווח / PageUp / PageDown | להחזיק = הוא מקשיב. PageUp/PageDown הם מה שקליקר של מצגות שולח |
 | לחיצה ארוכה על הפרצוף | אותו דבר, עם העכבר |
-| F1 / 🌙 ערב | מי פה, להקליד במקום לדבר, להעיר אותו, יומן, טווח ההתעוררות (נשמר ב-`party.json` וגובר על ה-`.env`), המתג "הקשבה לחדר" וכל כמה דקות הסוכן המאזין עובר, ו"ערב חדש" |
+| F1 / 🌙 ערב | מי פה, להקליד במקום לדבר, להעיר אותו, יומן, טווח ההתעוררות (נשמר ב-`party.json` וגובר על ה-`.env`), המתג "הקשבה לחדר", כל כמה דקות הסוכן המאזין עובר, לכל היותר כל כמה דקות הוא מעיר את המארח וכל כמה דקות הוא שומר רגע, הרגעים, ו"ערב חדש" |
 | F2 / 👥 שחקנים | נמצא / הלך, טביעות קול (איתחול לכל שחקן, כדי שהוא ידע מי מדבר), ומחיקה |
 | F11 | מסך מלא |
 
@@ -95,14 +95,14 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 | `HostRepository` | הפקודות למארח: `hear`, `wakeNow`, `roomNoticed`, `speechFinished` |
 | `MemoryRepository` | הזיכרון: שחקנים, משימות, שיחה ושעון — ל-state, ומיד לקובץ |
 | `VoiceRepository` | ממיר משפט לאודיו, בקול ובטון שהמנצח בחר |
-| `FillerRepository` | משפטי המתנה ו"לא הבנתי", מוקלטים מראש |
+| `FillerRepository` | משפטי המתנה ו"לא הבנתי" מ-filler-examples.json, מוקלטים מראש (משפט ששונה — מוקלט מחדש) |
 
 | Process | מאזין ל- | מה הוא עושה |
 |---|---|---|
 | `HostProcess` | `hostEvents`, הכפתור | אירוע → מגריל שחקנים → `HostOrchestrator` חדש (בכישלון: משפט קבוע) → קול וכתובית. ער / ישן. מקליט את משפטי ההמתנה |
 | `RecordingProcess` | `recordings` | מי אמר ומה → `Heard` / `Misheard`. באמצע איתחול — טביעת קול |
 | `WakeUpProcess` | השעון | שולח `WakeUp` בזמן אקראי, כל 5–10 דקות |
-| `RoomProcess` | המתג, המיקרופון, `roomRecordings` | מקשיב לחדר כל הזמן (לא כשהמארח מדבר): חתיכות של דקה, רק עם דיבור → תמלול. כל כמה דקות `RoomOrchestrator` חדש: שומר רגעים, מעדכן שחקנים, ומעיר את המארח (`RoomNoticed`): פנו אליו — תמיד; דיברו עליו או קרה משהו — לכל היותר פעם ב-10 דקות. רק כשהוא ישן ואף אחד לא מדבר איתו; אחרת לא מעירים, ולא מחכים |
+| `RoomProcess` | המתג, המיקרופון, `roomRecordings` | מקשיב לחדר כל הזמן (לא כשהמארח מדבר): חתיכות של דקה, רק עם דיבור → תמלול. כל כמה דקות `RoomOrchestrator` חדש: שומר רגעים (לכל היותר רגע כל כמה דקות — "רגע לזכור כל", ברירת מחדל 3), מעדכן שחקנים, ומעיר את המארח (`RoomNoticed`): פנו אליו — תמיד; דיברו עליו או קרה משהו — לכל היותר פעם בכמה דקות ("השכמה מהחדר כל", במסך הערב; ברירת מחדל 10). רק כשהוא ישן ואף אחד לא מדבר איתו; אחרת לא מעירים, ולא מחכים |
 
 | State | מה הוא מחזיק | נשמר לדיסק |
 |---|---|---|
@@ -120,7 +120,7 @@ JAVA_HOME=$HOME/.jdks/openjdk-26.0.1 ./gradlew :androidApp:installDebug
 | קובץ | מה יש בו |
 |---|---|
 | `data/players.json` | השחקנים: רקע, אופי, משימות, יכולות, וטביעת הקול |
-| `data/party.json` | השעון: ההתעוררות הבאה, כמה פעמים הוא קם, טווח ההתעוררות, המתג "הקשבה לחדר" וכל כמה דקות הסוכן המאזין עובר |
+| `data/party.json` | השעון: ההתעוררות הבאה, כמה פעמים הוא קם, טווח ההתעוררות, המתג "הקשבה לחדר", כל כמה דקות הסוכן המאזין עובר, ולכל היותר כל כמה דקות הוא מעיר את המארח ושומר רגע |
 | `data/moments.json` | רגעים מהערב: שעה ומקרה. המארח רואה אותם ויכול להזכיר. "ערב חדש" מרוקן |
 
 הכתיבה אטומית (`FileStore`): קובץ זמני, `force` לדיסק, ואז החלפה בשם. אחרי נפילת חשמל נשאר או המצב
@@ -211,7 +211,7 @@ shared/src/main/
     audio/           Wav · Pcm · Saturation · VoicePitch
     util/            clockText · fixed
     objects/         Player · ConversationLine · HostEvent · Task · Ability · PartyClock · Voiceprint · HostExamples
-  resources/         style-examples.json (השם שלו והסגנון) · task-examples.json
+  resources/         style-examples.json (השם שלו והסגנון) · task-examples.json · filler-examples.json (משפטי ההמתנה)
 desktopApp/src/main/
   kotlin/com/aigame/ Main · AiWiring · Env
     view/            PartyScreen · FaceView · SpeechPlayer · EveningPanel · PlayersPanel

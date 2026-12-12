@@ -83,6 +83,13 @@ fun EveningPanel(state: EveningUi, onEvent: (EveningEvent) -> Unit, modifier: Mo
             WakeRange(state, onEvent)
             RoomListening(state, onEvent)
 
+            // מה שהסוכן המקשיב שמר הערב — החדש למעלה. המארח רואה אותם, ויכול להזכיר.
+            Text("רגעים", style = MaterialTheme.typography.titleSmall)
+            if (state.moments.isEmpty()) {
+                Text("עוד אין. מה ששווה לזכור מהחדר יופיע כאן.", fontSize = 13.sp, color = Color(0xFF7A7F8C))
+            }
+            state.moments.forEach { Text(it, fontSize = 13.sp, color = Color(0xFFB8BCC8)) }
+
             Text("יומן", style = MaterialTheme.typography.titleSmall)
             state.recent.forEach { Text(it, fontSize = 13.sp, color = Color(0xFFB8BCC8)) }
 
@@ -118,8 +125,10 @@ private fun WakeRange(state: EveningUi, onEvent: (EveningEvent) -> Unit) {
 }
 
 /**
- * "👂 הקשבה לחדר [מתג]" ו"סבב הקשבה כל [ ] דקות [שמור]". המתג תופס מיד — כבוי: שום דבר נוסף לא יוצא
- * מהמכשיר. הדקות — כל כמה זמן הסוכן המאזין עובר על מה שנשמע, מהסבב הבא. שניהם נשמרים ב-party.json.
+ * "👂 הקשבה לחדר [מתג]", "סבב הקשבה כל [ ] דקות [שמור]", "השכמה מהחדר כל [ ] דקות [שמור]" ו"רגע לזכור
+ * כל [ ] דקות [שמור]". המתג תופס מיד — כבוי: שום דבר נוסף לא יוצא מהמכשיר. הסבב — כל כמה זמן הסוכן המאזין
+ * עובר על מה שנשמע, מהסבב הבא. ההשכמה — לכל היותר פעם בכמה דקות הוא מעיר את המארח (פנייה ישירה אליו — תמיד).
+ * הרגע — כמה דקות לפחות בין רגע לרגע שהוא שומר, שהרגעים לא יתפוצצו. הכל נשמר ב-party.json.
  */
 @Composable
 private fun RoomListening(state: EveningUi, onEvent: (EveningEvent) -> Unit) {
@@ -138,6 +147,32 @@ private fun RoomListening(state: EveningUi, onEvent: (EveningEvent) -> Unit) {
         Button(
             onClick = { passMinutes?.let { onEvent(EveningEvent.SetRoomPassMinutes(it)) } },
             enabled = passMinutes != null,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) { Text("שמור", maxLines = 1, softWrap = false) }
+    }
+
+    var wake by remember(state.roomWakeMinutes) { mutableStateOf(state.roomWakeMinutes.toString()) }
+    val wakeMinutes = wake.toIntOrNull()?.takeIf { it >= 1 }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("השכמה מהחדר כל")
+        MinutesField(wake) { wake = it }
+        Text("דקות")
+        Button(
+            onClick = { wakeMinutes?.let { onEvent(EveningEvent.SetRoomWakeMinutes(it)) } },
+            enabled = wakeMinutes != null,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) { Text("שמור", maxLines = 1, softWrap = false) }
+    }
+
+    var moment by remember(state.roomMomentMinutes) { mutableStateOf(state.roomMomentMinutes.toString()) }
+    val momentMinutes = moment.toIntOrNull()?.takeIf { it >= 1 }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("רגע לזכור כל")
+        MinutesField(moment) { moment = it }
+        Text("דקות")
+        Button(
+            onClick = { momentMinutes?.let { onEvent(EveningEvent.SetRoomMomentMinutes(it)) } },
+            enabled = momentMinutes != null,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         ) { Text("שמור", maxLines = 1, softWrap = false) }
     }

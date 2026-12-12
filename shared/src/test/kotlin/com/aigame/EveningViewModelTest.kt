@@ -1,6 +1,7 @@
 package com.aigame
 
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.state.AppStateManager
@@ -46,13 +47,30 @@ class EveningViewModelTest {
         assertEquals(2 to 4, saved.wakeMinMinutes to saved.wakeMaxMinutes)
     }
 
+    /** מה שהסוכן המקשיב שמר — החדש למעלה, עם השעה. */
+    @Test
+    fun `the evening shows the moments, newest first`() {
+        val memory = HostMemoryState(moments = listOf(Moment(1_000_000L, "רוני הרים כוסית"), Moment(2_000_000L, "דנה נשבעה שהיא לא שותה")))
+
+        val ui = toEveningUi(memory, DEFAULT_WAKE)
+
+        assertEquals(
+            listOf("${clockText(2_000_000L, seconds = false)} · דנה נשבעה שהיא לא שותה", "${clockText(1_000_000L, seconds = false)} · רוני הרים כוסית"),
+            ui.moments,
+        )
+    }
+
     @Test
     fun `the evening shows the room settings`() {
         val none = toEveningUi(HostMemoryState(), DEFAULT_WAKE)
         assertEquals(true to 5, none.roomListening to none.roomPassMinutes)
+        assertEquals(10, none.roomWakeMinutes)
+        assertEquals(3, none.roomMomentMinutes)
 
         val saved = toEveningUi(HostMemoryState(clock = PartyClock(roomListening = false, roomPassMinutes = 7)), DEFAULT_WAKE)
         assertEquals(false to 7, saved.roomListening to saved.roomPassMinutes)
+        assertEquals(4, toEveningUi(HostMemoryState(clock = PartyClock(roomWakeMinutes = 4)), DEFAULT_WAKE).roomWakeMinutes)
+        assertEquals(6, toEveningUi(HostMemoryState(clock = PartyClock(roomMomentMinutes = 6)), DEFAULT_WAKE).roomMomentMinutes)
     }
 
     @Test
@@ -62,10 +80,16 @@ class EveningViewModelTest {
 
         viewModel.onEvent(EveningEvent.SetRoomListening(false))
         viewModel.onEvent(EveningEvent.SetRoomPassMinutes(7))
+        viewModel.onEvent(EveningEvent.SetRoomWakeMinutes(4))
+        viewModel.onEvent(EveningEvent.SetRoomMomentMinutes(6))
         runCurrent()
 
         assertEquals(false to 7, stateManager.hostMemoryState.value.clock.let { it.roomListening to it.roomPassMinutes })
         assertEquals(false to 7, viewModel.state.value.let { it.roomListening to it.roomPassMinutes })
+        assertEquals(4, stateManager.hostMemoryState.value.clock.roomWakeMinutes)
+        assertEquals(4, viewModel.state.value.roomWakeMinutes)
+        assertEquals(6, stateManager.hostMemoryState.value.clock.roomMomentMinutes)
+        assertEquals(6, viewModel.state.value.roomMomentMinutes)
         viewModel.close()
     }
 

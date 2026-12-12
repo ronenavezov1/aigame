@@ -6,6 +6,7 @@ import com.aiagent.lib.llm.LlmResponse
 import com.aigame.objects.Address
 import com.aigame.objects.HeardLine
 import com.aigame.objects.Moment
+import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.orchestrator.Llms
 import com.aigame.orchestrator.RoomOrchestrator
@@ -27,7 +28,9 @@ class RoomOrchestratorTest {
         override val memory: HostMemoryState = HostMemoryState(),
         private val minutesSinceWake: Long? = null,
         private val hostFree: Boolean = true,
+        minutesSinceMoment: Long? = null,
     ) : RoomOrchestratorContext {
+        private var momentAgo = minutesSinceMoment
         override val hostName = "ג'ימיקלוד"
         val moments = mutableListOf<String>()
         val players = mutableListOf<Player>()
@@ -35,7 +38,10 @@ class RoomOrchestratorTest {
 
         override fun addMoment(what: String) {
             moments += what
+            momentAgo = 0
         }
+
+        override fun minutesSinceLastMoment() = momentAgo
 
         override fun addPlayer(player: Player) {
             players += player
@@ -102,6 +108,37 @@ class RoomOrchestratorTest {
         assertEquals(listOf("דנה נשבעה שהיא לא שותה יותר"), context.moments)
     }
 
+    /** ההגבלה — מההגדרות של הערב ("רגע לזכור כל ... דקות"), כדי שהרגעים לא יתפוצצו. */
+    @Test
+    fun `the moments limit comes from the evening settings`() = runTest {
+        val call = FunctionCall("save_moment", mapOf("what" to "רוני הרים כוסית"))
+        val settings = evening.copy(clock = PartyClock(roomMomentMinutes = 5))
+        val llm = calling(call)
+        val soon = FakeRoomContext(Llms(claude = llm), settings, minutesSinceMoment = 2)
+        val later = FakeRoomContext(Llms(claude = calling(call)), settings, minutesSinceMoment = 6)
+
+        RoomOrchestrator(soon).run(heard)
+        RoomOrchestrator(later).run(heard)
+
+        assertTrue(soon.moments.isEmpty())
+        assertTrue("5" in llm.results().single(), llm.results().single())
+        assertEquals(listOf("רוני הרים כוסית"), later.moments)
+    }
+
+    @Test
+    fun `two moments in one pass - only the first is saved`() = runTest {
+        val llm = calling(
+            FunctionCall("save_moment", mapOf("what" to "רוני הרים כוסית")),
+            FunctionCall("save_moment", mapOf("what" to "דנה צחקה")),
+        )
+        val context = FakeRoomContext(Llms(claude = llm), evening)
+
+        RoomOrchestrator(context).run(heard)
+
+        assertEquals(listOf("רוני הרים כוסית"), context.moments)
+        assertTrue("לא נשמר" in llm.results()[1], llm.results()[1])
+    }
+
     @Test
     fun `update_player - only a registered player who is here`() = runTest {
         val llm = calling(
@@ -142,6 +179,22 @@ class RoomOrchestratorTest {
 
         assertTrue(context.woke.isEmpty())
         assertTrue("5" in llm.results().single(), llm.results().single())
+    }
+
+    /** ההגבלה — מההגדרות של הערב ("השכמה מהחדר כל ... דקות"), לא קבועה בקוד. */
+    @Test
+    fun `the wake limit comes from the evening settings`() = runTest {
+        val call = FunctionCall("wake_host", mapOf("what" to "כוסית", "why" to "קרה משהו"))
+        val relaxed = FakeRoomContext(Llms(claude = calling(call)), evening.copy(clock = PartyClock(roomWakeMinutes = 3)), minutesSinceWake = 5)
+        val llm = calling(call)
+        val strict = FakeRoomContext(Llms(claude = llm), evening.copy(clock = PartyClock(roomWakeMinutes = 20)), minutesSinceWake = 15)
+
+        RoomOrchestrator(relaxed).run(heard)
+        RoomOrchestrator(strict).run(heard)
+
+        assertEquals(listOf("כוסית"), relaxed.woke)
+        assertTrue(strict.woke.isEmpty())
+        assertTrue("20" in llm.results().single(), llm.results().single())
     }
 
     /** מי שפונה אליו מצפה לתשובה — גם אם הוא הוער לפני רגע. */

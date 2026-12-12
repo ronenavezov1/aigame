@@ -90,6 +90,8 @@ class MemoryRepository(
                     wakeMaxMinutes = memory.clock.wakeMaxMinutes,
                     roomListening = memory.clock.roomListening,
                     roomPassMinutes = memory.clock.roomPassMinutes,
+                    roomWakeMinutes = memory.clock.roomWakeMinutes,
+                    roomMomentMinutes = memory.clock.roomMomentMinutes,
                 ),
             )
         }
@@ -166,6 +168,18 @@ class MemoryRepository(
     /** כל כמה דקות הסוכן המאזין עובר על מה שנשמע — לפחות דקה. */
     fun setRoomPassMinutes(minutes: Int) {
         stateManager.updateHostMemory { it.copy(clock = it.clock.copy(roomPassMinutes = minutes.coerceAtLeast(1))) }
+        storage.saveClock(stateManager.hostMemoryState.value.clock)
+    }
+
+    /** "השכמה מהחדר כל ... דקות" במסך הערב: לפחות דקה. נשמר ב-party.json ותופס מהקריאה הבאה לכלי. */
+    fun setRoomWakeMinutes(minutes: Int) {
+        stateManager.updateHostMemory { it.copy(clock = it.clock.copy(roomWakeMinutes = minutes.coerceAtLeast(1))) }
+        storage.saveClock(stateManager.hostMemoryState.value.clock)
+    }
+
+    /** "רגע לזכור כל ... דקות" במסך הערב: לפחות דקה. נשמר ב-party.json ותופס מהקריאה הבאה לכלי. */
+    fun setRoomMomentMinutes(minutes: Int) {
+        stateManager.updateHostMemory { it.copy(clock = it.clock.copy(roomMomentMinutes = minutes.coerceAtLeast(1))) }
         storage.saveClock(stateManager.hostMemoryState.value.clock)
     }
 

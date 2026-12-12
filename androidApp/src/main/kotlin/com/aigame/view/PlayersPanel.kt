@@ -1,5 +1,6 @@
 package com.aigame.view
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,6 +74,8 @@ fun PlayersPanel(
     val hostName = players.hostName
     // מי ביקש למחוק — השורה שלו מחכה ל"כן". null = אף אחד.
     var deleting by remember { mutableStateOf<String?>(null) }
+    // על מי פתוחים הפרטים — לחיצה על השם. null = על אף אחד.
+    var details by remember { mutableStateOf<String?>(null) }
 
     Surface(
         modifier = modifier.width(440.dp).padding(16.dp),
@@ -106,16 +109,30 @@ fun PlayersPanel(
                 if (deleting == row.name) {
                     ConfirmDelete(row.name, noFocus, onYes = { onEvent(PlayersEvent.DeletePlayer(row.name)); deleting = null }, onNo = { deleting = null })
                 } else {
-                    PlayerLine(row, onEvent, enroll, noFocus, onDelete = { deleting = row.name })
+                    PlayerLine(
+                        row, onEvent, enroll, noFocus,
+                        open = details == row.name,
+                        onToggle = { details = if (details == row.name) null else row.name },
+                        onDelete = { deleting = row.name },
+                    )
+                    if (details == row.name) PlayerDetails(row)
                 }
             }
         }
     }
 }
 
-/** שורה של שחקן: נמצא / הלך, טביעת הקול, ו-🗑. */
+/** שורה של שחקן: נמצא / הלך, השם (לחיצה — הפרטים), טביעת הקול, ו-🗑. */
 @Composable
-private fun PlayerLine(row: PlayerRow, onEvent: (PlayersEvent) -> Unit, enroll: EnrollActions, noFocus: Modifier, onDelete: () -> Unit) {
+private fun PlayerLine(
+    row: PlayerRow,
+    onEvent: (PlayersEvent) -> Unit,
+    enroll: EnrollActions,
+    noFocus: Modifier,
+    open: Boolean,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Checkbox(
             checked = row.present,
@@ -123,9 +140,10 @@ private fun PlayerLine(row: PlayerRow, onEvent: (PlayersEvent) -> Unit, enroll: 
             modifier = noFocus,
         )
         Text(
-            if (row.present) row.name else "${row.name} (לא כאן)",
+            (if (open) "▾ " else "◂ ") + if (row.present) row.name else "${row.name} (לא כאן)",
             color = if (row.present) Color.Unspecified else Color(0xFF7A7F8C),
-            modifier = Modifier.weight(1f),
+            // בלי פוקוס, כמו הכפתורים: ככה רווח נשאר הכפתור של המיקרופון.
+            modifier = Modifier.weight(1f).then(noFocus).clickable(onClick = onToggle),
         )
         if (row.enrolled) {
             Text("✓ רשום", color = Color(0xFF7BD88F))
@@ -135,6 +153,28 @@ private fun PlayerLine(row: PlayerRow, onEvent: (PlayersEvent) -> Unit, enroll: 
             Button(onClick = { enroll.start(row.name) }, modifier = noFocus) { Text("🎙 איתחול") }
         }
         TextButton(onClick = onDelete, modifier = noFocus) { Text("🗑") }
+    }
+}
+
+/**
+ * מה שהמארח יודע על השחקן, מתחת לשורה שלו. משימות ויכולות — מאז "ערב חדש", החדשה למעלה.
+ * משימות — שקיבל: אם ביצע, לא נשמר.
+ */
+@Composable
+private fun PlayerDetails(row: PlayerRow) {
+    val dim = Color(0xFFB8BCC8)
+    @Composable
+    fun line(text: String) = Text(text, fontSize = 13.sp, color = dim)
+
+    Column(Modifier.padding(start = 48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (row.address.isNotEmpty()) line("פנייה: ${row.address}")
+        line("רקע: ${row.background.ifBlank { "—" }}")
+        line("אופי: ${row.character.ifBlank { "—" }}")
+        line("נבחר בהגרלה: ${row.picks}")
+        line(if (row.abilities.isEmpty()) "יכולות: —" else "יכולות:")
+        row.abilities.forEach { line("• $it") }
+        line(if (row.tasks.isEmpty()) "משימות שקיבל: —" else "משימות שקיבל (${row.tasks.size}):")
+        row.tasks.asReversed().forEach { line("• $it") }
     }
 }
 

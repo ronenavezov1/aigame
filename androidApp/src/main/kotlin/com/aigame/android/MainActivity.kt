@@ -9,8 +9,16 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets as ComposeInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import com.aigame.ServiceWiring
 import com.aigame.devices.AndroidMicrophone
 import com.aigame.devices.AndroidSpeaker
@@ -24,6 +32,7 @@ import com.aigame.speech.AndroidSpeakerRecognizer
 import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.AppStateManager
+import com.aigame.view.LocalSystemBars
 import com.aigame.view.PartyScreen
 import com.aigame.viewmodel.EveningViewModel
 import com.aigame.viewmodel.PartyViewModel
@@ -75,7 +84,7 @@ class MainActivity : ComponentActivity() {
         // המיקרופון של הטאבלט. רק MicrophoneRepository נוגע בו — גם הכפתור וגם ההקשבה לחדר.
         app = AppRepository(
             stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer, AndroidMicrophone(this),
-            services.memoryStore, services.files, services.hostName, services.wakeSchedule,
+            services.memoryStore, services.files, services.hostName, services.examples.fillers, services.wakeSchedule,
         )
 
         // לפי סדר ההפעלה: מי שמאזין לפני מי ששולח.
@@ -93,14 +102,23 @@ class MainActivity : ComponentActivity() {
         players = PlayersViewModel(app)
         val speaker = AndroidSpeaker()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                PartyScreen(
-                    party = party,
-                    evening = evening,
-                    players = players,
-                    speaker = speaker,
-                    onToggleFullscreen = {}, // כבר במסך מלא
-                )
+            // הפסים מוסתרים (hideSystemBars), וחוזרים בהחלקה מעל התוכן — ואז הגובה שלהם לא מדווח.
+            // לכן המסך מקבל את הגובה שהיה להם אילו היו גלויים, ועוד החור של המצלמה והמקלדת.
+            @OptIn(ExperimentalLayoutApi::class)
+            val bars = ComposeInsets.statusBarsIgnoringVisibility
+                .union(ComposeInsets.navigationBarsIgnoringVisibility)
+                .union(ComposeInsets.displayCutout)
+                .union(ComposeInsets.ime)
+            CompositionLocalProvider(LocalSystemBars provides bars) {
+                MaterialTheme(colorScheme = darkColorScheme()) {
+                    PartyScreen(
+                        party = party,
+                        evening = evening,
+                        players = players,
+                        speaker = speaker,
+                        onToggleFullscreen = {}, // כבר במסך מלא
+                    )
+                }
             }
         }
         hideSystemBars()

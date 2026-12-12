@@ -187,6 +187,8 @@ private class RoomContext(
 
     override fun addMoment(what: String) = memoryRepository.addMoment(what)
 
+    override fun minutesSinceLastMoment(): Long? = memory.moments.maxOfOrNull { it.at }?.let { (now() - it) / 60_000 }
+
     override fun addPlayer(player: Player) = memoryRepository.addPlayer(player)
 
     override fun minutesSinceHostWoke(): Long? = lastWakeAt?.let { (now() - it) / 60_000 }

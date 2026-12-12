@@ -1,6 +1,7 @@
 package com.aigame
 
 import com.aiagent.lib.llm.LlmClient
+import com.aigame.objects.FillerExamples
 import com.aigame.objects.HostExamples
 import com.aigame.orchestrator.Llms
 import com.aigame.process.HostProcess
@@ -36,7 +37,7 @@ class TestParty(
     test: TestScope,
     llm: LlmClient?,
     dir: Path,
-    fillers: FillerRepository = FillerRepository(NoTextToSpeech, FolderDataFiles(dir)),
+    fillers: FillerRepository = FillerRepository(NoTextToSpeech, FolderDataFiles(dir), FillerExamples()),
     random: Random = Random(7),
 ) {
     val scope = CoroutineScope(StandardTestDispatcher(test.testScheduler) + SupervisorJob())

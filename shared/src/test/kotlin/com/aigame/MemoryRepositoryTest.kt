@@ -90,10 +90,14 @@ class MemoryRepositoryTest {
     fun `room settings are saved, and a new evening keeps them`() {
         memory.setRoomListening(false)
         memory.setRoomPassMinutes(0) // לפחות דקה
+        memory.setRoomWakeMinutes(3)
+        memory.setRoomMomentMinutes(4)
 
         val clock = appStateManager.hostMemoryState.value.clock
         assertEquals(false, clock.roomListening)
         assertEquals(1, clock.roomPassMinutes)
+        assertEquals(3, clock.roomWakeMinutes)
+        assertEquals(4, clock.roomMomentMinutes)
         assertEquals(clock, store.load().clock) // נשמר
 
         memory.newEvening()
@@ -101,6 +105,17 @@ class MemoryRepositoryTest {
         val after = appStateManager.hostMemoryState.value.clock
         assertEquals(false, after.roomListening)
         assertEquals(1, after.roomPassMinutes)
+        assertEquals(3, after.roomWakeMinutes)
+        assertEquals(4, after.roomMomentMinutes)
+    }
+
+    @Test
+    fun `room wake minutes - at least one`() {
+        memory.setRoomWakeMinutes(0)
+        memory.setRoomMomentMinutes(0)
+
+        assertEquals(1, appStateManager.hostMemoryState.value.clock.roomWakeMinutes)
+        assertEquals(1, appStateManager.hostMemoryState.value.clock.roomMomentMinutes)
     }
 
     @Test

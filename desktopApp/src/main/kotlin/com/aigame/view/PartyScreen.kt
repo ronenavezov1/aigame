@@ -4,10 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -186,58 +188,58 @@ fun PartyScreen(
                     },
             )
 
-            state.notice?.let {
-                Text(
-                    it,
-                    color = Color(0xFFFFB86B),
-                    fontSize = 16.sp,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
-                )
-            }
+            // כל מה שמעל הפרצוף — לא מתחת לפסים של המערכת (שורת המצב, המצלמה, פס הניווט).
+            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(LocalSystemBars.current)) {
+                // טלפון לאורך: מסך צר — כתובית קטנה יותר, אחרת משפט ארוך מכסה את כל הפרצוף.
+                val narrow = maxWidth < 600.dp
+                state.notice?.let {
+                    Text(
+                        it,
+                        color = Color(0xFFFFB86B),
+                        fontSize = 16.sp,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
+                    )
+                }
 
-            // הכתובית — ובזמן שהוא חושב, "חושב…", כדי שיהיה ברור שהוא לא נתקע.
-            val caption = state.subtitle ?: "חושב…".takeIf { state.face.mode == FaceMode.THINKING }
-            caption?.let {
-                Text(
-                    it,
-                    color = if (state.subtitle != null) Color.White else Color(0xFF8AF8FF),
-                    fontSize = 38.sp,
-                    lineHeight = 48.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 48.dp, vertical = 40.dp),
-                )
-            }
+                // הכתובית — ובזמן שהוא חושב, "חושב…", כדי שיהיה ברור שהוא לא נתקע.
+                val caption = state.subtitle ?: "חושב…".takeIf { state.face.mode == FaceMode.THINKING }
+                caption?.let {
+                    Text(
+                        it,
+                        color = if (state.subtitle != null) Color.White else Color(0xFF8AF8FF),
+                        fontSize = if (narrow) 22.sp else 30.sp,
+                        lineHeight = if (narrow) 28.sp else 38.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = if (narrow) 24.dp else 48.dp, vertical = 40.dp),
+                    )
+                }
 
-            // ההקשבה לחדר פועלת — שכולם יידעו שמקשיבים להם. מסך הערב, כשהוא פתוח, מכסה אותה: שם המתג.
-            if (state.roomListening) {
-                Text("👂", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopStart).padding(16.dp))
-            }
+                if (eveningOpen) {
+                    EveningPanel(evening, onEveningEvent, Modifier.align(Alignment.TopStart))
+                }
 
-            if (eveningOpen) {
-                EveningPanel(evening, onEveningEvent, Modifier.align(Alignment.TopStart))
-            }
-
-            // באמצע איתחול הפאנל נשאר פתוח — שם הטקסט להקראה.
-            if (playersOpen || players.enrolling != null) {
-                PlayersPanel(
-                    players = players,
-                    micLevel = state.micLevel,
-                    onEvent = onPlayersEvent,
-                    enroll = enroll,
-                    onClose = { playersOpen = false },
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
-            } else {
-                // לא לוקחים פוקוס: ככה רווח נשאר הכפתור של המיקרופון.
-                Row(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
-                    TextButton(
-                        onClick = { eveningOpen = !eveningOpen },
-                        modifier = Modifier.focusProperties { canFocus = false },
-                    ) { Text("🌙 ערב", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
-                    TextButton(
-                        onClick = { playersOpen = true },
-                        modifier = Modifier.focusProperties { canFocus = false },
-                    ) { Text("👥 שחקנים", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
+                // באמצע איתחול הפאנל נשאר פתוח — שם הטקסט להקראה.
+                if (playersOpen || players.enrolling != null) {
+                    PlayersPanel(
+                        players = players,
+                        micLevel = state.micLevel,
+                        onEvent = onPlayersEvent,
+                        enroll = enroll,
+                        onClose = { playersOpen = false },
+                        modifier = Modifier.align(Alignment.TopEnd),
+                    )
+                } else {
+                    // לא לוקחים פוקוס: ככה רווח נשאר הכפתור של המיקרופון.
+                    Row(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                        TextButton(
+                            onClick = { eveningOpen = !eveningOpen },
+                            modifier = Modifier.focusProperties { canFocus = false },
+                        ) { Text("🌙 ערב", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
+                        TextButton(
+                            onClick = { playersOpen = true },
+                            modifier = Modifier.focusProperties { canFocus = false },
+                        ) { Text("👥 שחקנים", fontSize = 18.sp, color = Color(0xFFB8BCC8)) }
+                    }
                 }
             }
         }
