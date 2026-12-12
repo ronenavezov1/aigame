@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  הכוסית: צ'ייסר עם פרצוף — השכבה הקדמית של האייקון המותאם. הקנבס 108×108, ומה שנראה
+  אחרי המסכה (עיגול, ריבוע, טיפה) הוא בערך 72 באמצע; הציור בתוך ה-66 הבטוחים.
+  הציור עצמו ב-100×100, כמו ב-AppIcon של המחשב (אותם מסלולים), מוקטן ל-0.7 וממורכז.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.7"
+        android:scaleY="0.7"
+        android:translateX="19"
+        android:translateY="18.3">
+        <!-- המשקה: החלק התחתון של הכוס, שקוף למחצה -->
+        <path
+            android:fillAlpha="0.25"
+            android:fillColor="#FFD166"
+            android:pathData="M29.1,52 L70.9,52 L67,86 L33,86 Z" />
+        <!-- הכוס -->
+        <path
+            android:pathData="M25,16 L75,16 L67,86 L33,86 Z"
+            android:strokeWidth="4"
+            android:strokeColor="#FFD166"
+            android:strokeLineJoin="round" />
+        <!-- העיניים -->
+        <path
+            android:fillColor="#FFD166"
+            android:pathData="M37,34.5 a4.5,4.5 0 0 1 9,0 v6 a4.5,4.5 0 0 1 -9,0 z" />
+        <path
+            android:fillColor="#FFD166"
+            android:pathData="M54,34.5 a4.5,4.5 0 0 1 9,0 v6 a4.5,4.5 0 0 1 -9,0 z" />
+        <!-- החיוך -->
+        <path
+            android:pathData="M40,60 Q50,69 60,60"
+            android:strokeWidth="3.5"
+            android:strokeColor="#FFD166"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

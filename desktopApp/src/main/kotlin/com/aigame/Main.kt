@@ -2,6 +2,7 @@ package com.aigame
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
@@ -94,7 +95,7 @@ fun main() {
     application {
         val windowState = rememberWindowState(placement = WindowPlacement.Maximized)
 
-        Window(onCloseRequest = ::exitApplication, state = windowState, title = app.hostName) {
+        Window(onCloseRequest = ::exitApplication, state = windowState, title = app.hostName, icon = rememberVectorPainter(AppIcon)) {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 PartyScreen(
                     party = viewModels.party,
