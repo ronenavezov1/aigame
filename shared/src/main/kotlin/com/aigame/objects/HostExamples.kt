@@ -22,11 +22,9 @@ data class TaskExample(
         get() = players.trim().toIntOrNull()?.let { if (it == 1) "לשחקן אחד" else "ל-$it שחקנים" } ?: players.trim()
 }
 
-// מה השם שלו ואיך הוא נשמע — style-examples.json.
+// איך הוא נשמע — style-examples.json. השם שלו קבוע בקוד: HOST_NAME.
 @Serializable
 data class StyleExamples(
-    // איך הוא קורא לעצמו, ואיך החבר'ה פונים אליו. רק כאן — בכל מקום אחר הוא נקרא מכאן.
-    @SerialName("שם") val name: String = DEFAULT_HOST_NAME,
     @SerialName("משפטים") val lines: List<String> = emptyList(),
     @SerialName("סלנג") val slang: List<String> = emptyList(),
 )
@@ -44,6 +42,3 @@ data class FillerExamples(
     // הוראת משחק קצרה באנגלית, למשל "dry and deadpan". ריק — טון רגיל.
     @SerialName("הקראה") val delivery: String = "",
 )
-
-/** אם בקובץ אין שם (או שהוא חסר או שבור) — ככה קוראים לו. */
-const val DEFAULT_HOST_NAME = "המארח"

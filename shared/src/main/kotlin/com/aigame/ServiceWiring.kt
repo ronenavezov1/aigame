@@ -4,6 +4,7 @@ import com.aiagent.lib.llm.AnthropicLlmClient
 import com.aiagent.lib.llm.LocalLlmClient
 import com.aiagent.lib.llm.RetryPolicy
 import com.aigame.orchestrator.Llms
+import com.aigame.objects.HOST_NAME
 import com.aigame.objects.HostExamples
 import com.aigame.objects.WakeSchedule
 import com.aigame.speech.GeminiApi
@@ -32,13 +33,14 @@ private val PARTY_RETRY = RetryPolicy(maxAttempts = 2, firstDelayMs = 1_000)
 class AppServices(
     /** ה-LLM-ים: Claude למארח. HostProcess בונה מהם HostOrchestrator בכל תור. */
     val llms: Llms,
-    /** מה שכתבת לסוכן ב-resources: השם שלו, הסגנון, ומשימות לדוגמה. */
+    /** מה שכתבת לסוכן ב-resources: הסגנון, משימות לדוגמה, ומשפטי ההמתנה. */
     val examples: HostExamples,
     val stt: SpeechToText,
     val tts: TextToSpeech,
     val recognizer: SpeakerRecognizer,
     val memoryStore: MemoryStore,
     val files: DataFiles,
+    /** השם שלו — קבוע: HOST_NAME. */
     val hostName: String,
     val wakeSchedule: WakeSchedule,
 ) {
@@ -64,7 +66,7 @@ object ServiceWiring {
         Files.createDirectories(dataDir)
         log.info("הזיכרון נשמר ב-{}", dataDir)
 
-        // מה שכתבת לסוכן ב-resources: השם שלו, הסגנון, ומשימות לדוגמה.
+        // מה שכתבת לסוכן ב-resources: הסגנון, משימות לדוגמה, ומשפטי ההמתנה.
         val examples = ExamplesStorage.load()
 
         // שירותי הדיבור. מפתח אחד של Gemini = קול ושמיעה.
@@ -81,7 +83,7 @@ object ServiceWiring {
             recognizer = recognizer,
             memoryStore = MemoryStorage(dataDir),
             files = FolderDataFiles(dataDir),
-            hostName = examples.style.name,
+            hostName = HOST_NAME,
             wakeSchedule = wakeSchedule(settings),
         )
     }

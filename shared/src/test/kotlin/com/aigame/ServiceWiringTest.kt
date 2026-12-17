@@ -1,6 +1,7 @@
 package com.aigame
 
 import com.aiagent.lib.llm.ModelTier
+import com.aigame.objects.HOST_NAME
 import com.aigame.objects.WakeSchedule
 import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.NoTextToSpeech
@@ -69,9 +70,10 @@ class ServiceWiringTest {
     }
 
     @Test
-    fun `the host's name comes from the examples`() {
+    fun `the host's name is fixed - ג'ימיקלוד`() {
         val services = ServiceWiring.build(nothing, createTempDirectory("wiring"), NoSpeakerRecognizer)
 
-        assertEquals("ג'ימיקלוד", services.hostName)
+        assertEquals("ג'ימיקלוד", HOST_NAME)
+        assertEquals(HOST_NAME, services.hostName)
     }
 }

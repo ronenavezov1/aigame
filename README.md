@@ -223,8 +223,8 @@ shared/src/main/
                      · FolderDataFiles · ExamplesStorage · FileStore
     audio/           Wav · Pcm · Saturation · VoicePitch
     util/            clockText · fixed
-    objects/         Player · ConversationLine · HostEvent · Task · Ability · PartyClock · Voiceprint · HostExamples
-  resources/         style-examples.json (השם שלו והסגנון) · task-examples.json · filler-examples.json (משפטי ההמתנה)
+    objects/         Player · ConversationLine · HostEvent · Task · Ability · PartyClock · Voiceprint · HostExamples · HostName
+  resources/         style-examples.json (הסגנון) · task-examples.json · filler-examples.json (משפטי ההמתנה)
 desktopApp/src/main/
   kotlin/com/aigame/ Main · AiWiring · Env
     view/            PartyScreen · FaceView · SpeechPlayer · EveningPanel · PlayersPanel

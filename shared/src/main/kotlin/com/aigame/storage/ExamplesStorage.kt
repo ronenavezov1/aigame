@@ -1,6 +1,5 @@
 package com.aigame.storage
 
-import com.aigame.objects.DEFAULT_HOST_NAME
 import com.aigame.objects.FillerExamples
 import com.aigame.objects.HostExamples
 import com.aigame.objects.StyleExamples
@@ -16,7 +15,7 @@ private val log = LoggerFactory.getLogger("ExamplesStorage")
 //  הדוגמאות לסוכן — קבצי JSON ב-src/main/resources, שאתה כותב:
 //
 //      task-examples.json    משימות לדוגמה
-//      style-examples.json   השם שלו, ומשפטים וסלנג באופי שלו
+//      style-examples.json   משפטים וסלנג באופי שלו (השם שלו קבוע בקוד: HOST_NAME)
 //      filler-examples.json  משפטי ההמתנה ("רגע, אני חושב", "לא הבנתי"), והקול שלהם
 //
 //  נקראים פעם אחת בהדלקה. קובץ חסר או פגום — בלי הדוגמאות שבו,
@@ -39,7 +38,6 @@ object ExamplesStorage {
         return HostExamples(
             tasks = tasks.filter { it.text.isNotBlank() },
             style = style.copy(
-                name = style.name.trim().ifEmpty { DEFAULT_HOST_NAME },
                 lines = style.lines.filter { it.isNotBlank() },
                 slang = style.slang.filter { it.isNotBlank() },
             ),

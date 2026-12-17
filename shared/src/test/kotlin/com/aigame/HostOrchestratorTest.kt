@@ -133,13 +133,13 @@ class HostOrchestratorTest {
         val llm = ScriptedLlm { LlmResponse(textReply = "יאללה") }
         val examples = HostExamples(
             tasks = listOf(TaskExample("לחקות את המארח", players = "1")),
-            style = StyleExamples(name = "בדיקון", lines = listOf("אני כלוא פה."), slang = listOf("תכלס")),
+            style = StyleExamples(lines = listOf("אני כלוא פה."), slang = listOf("תכלס")),
         )
 
         HostOrchestrator(FakeContext(Llms(claude = llm), examples = examples)).run(HostInput.Heard("היי"))
 
         val system = llm.systemPrompts.single()
-        assertTrue("אתה בדיקון" in system, system)
+        assertTrue("אתה ג'ימיקלוד" in system, system) // השם קבוע — לא מקובץ הדוגמאות
         assertTrue("- אני כלוא פה." in system, system)
         assertTrue("סלנג שלך: תכלס." in system, system)
         assertFalse("לחקות את המארח" in system, system)

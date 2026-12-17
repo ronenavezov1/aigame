@@ -29,7 +29,7 @@
 | `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/`: השחקנים (כל אחד עם טביעת הקול שלו), השעון, ורגעים מהערב |
 | `orchestrator/` | `shared` | הסוכן: קלט → פלט (`HostInput` / `HostOutput`), בלי מצב. כל מה שיש לו מגיע ב-context. `HostProcess` בונה אותו מחדש בכל תור |
 
-קובצי הדוגמאות לסוכן — השם שלו, הסגנון, המשימות, משפטי ההמתנה — ב-`shared/src/main/resources/`.
+קובצי הדוגמאות לסוכן — הסגנון, המשימות, משפטי ההמתנה — ב-`shared/src/main/resources/`. השם שלו קבוע בקוד: `HOST_NAME` ב-`objects/`.
 
 ## מי רשאי לקרוא למי
 

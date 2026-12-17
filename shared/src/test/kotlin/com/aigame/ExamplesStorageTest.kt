@@ -5,6 +5,7 @@ import com.aigame.speech.SpeechVoice
 import com.aigame.storage.ExamplesStorage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** קבצי הדוגמאות שב-resources נקראים. JSON שבור — הבדיקה נופלת, לא המסיבה. */
@@ -28,9 +29,11 @@ class ExamplesStorageTest {
         assertTrue(SpeechVoice.parse(fillers.voice) != null, "filler-examples.json: קול לא מוכר: ${fillers.voice}")
     }
 
+    /** השם קבוע בקוד (HOST_NAME). "שם" בקובץ היה נקרא בשקט כאילו הוא משנה משהו — אז הוא לא שם. */
     @Test
-    fun `the host's name comes from style-examples json`() {
-        assertEquals("ג'ימיקלוד", ExamplesStorage.load().style.name)
+    fun `style-examples json does not set his name`() {
+        val text = ExamplesStorage::class.java.getResource("/style-examples.json")!!.readText()
+        assertFalse("\"שם\"" in text, "style-examples.json: השם קבוע בקוד — אין לו מקום בקובץ")
     }
 
     @Test

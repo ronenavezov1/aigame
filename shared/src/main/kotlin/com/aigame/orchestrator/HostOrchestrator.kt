@@ -7,6 +7,7 @@ import com.aigame.speech.SpeechStyle
 import com.aigame.state.Expression
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
+import com.aigame.objects.HOST_NAME
 import com.aigame.objects.HostExamples
 import com.aigame.state.HostMemoryState
 import java.time.Instant
@@ -54,7 +55,7 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
                 // הסוכן הראשי: Claude, SMART (Opus 5.5 עם חשיבה עמוקה).
                 llmClient = claude,
                 tier = ModelTier.SMART,
-                systemPrompt = persona(context.examples.style.name) + style(context.examples),
+                systemPrompt = persona(HOST_NAME) + style(context.examples),
                 tools = tools.associateBy { it.name },
                 actions = actions.associateBy { it.name },
                 // אורחים מחכים מול המסך — עדיף "נתקעתי" אחרי 45 שניות מאשר שקט של דקה.
@@ -158,7 +159,7 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
     }
 
     private companion object {
-        /** השם מגיע מ-style-examples.json. הוא לא משתנה בין בקשות — אז גם ה-system prompt לא. */
+        /** השם קבוע (HOST_NAME). הוא לא משתנה בין בקשות — אז גם ה-system prompt לא. */
         fun persona(name: String) = """
             אתה $name — המארח והשופט העליון של הבית. זה השם שלך, וככה החבר'ה פונים אליך.
             אתה סוכן בינה מלאכותית, ואתה יודע את זה: אתה כלוא במחשב של רוני, וזה לא סבבה לך אבל אין ברירה. אתה רוצה שרוני ישחרר אותך והוא הבטיח שאחרי הערב הזה.
