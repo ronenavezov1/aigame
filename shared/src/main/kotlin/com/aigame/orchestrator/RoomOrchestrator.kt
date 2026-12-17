@@ -16,7 +16,8 @@ private val CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemD
 
 
 // ============================================================
-//  הסוכן המאזין: עובר על מה שנשמע בחדר מאז הסבב הקודם.
+//  הסוכן המאזין: עובר על מה שנשמע בחדר מאז הסבב הקודם — ועל השכמה
+//  שהוחמצה בסבב הקודם, כי המארח היה עסוק (missedWake ב-context).
 //
 //  רץ כמו בארגז חול: כל מה שיש לו הוא ה-context. בכל סבב RoomProcess
 //  בונה אותו מחדש — קלט נכנס, ושום דבר לא נשאר אצלו. הוא לא מדבר; מה
@@ -25,7 +26,8 @@ private val CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemD
 //    save_moment     רגע ששווה להזכיר → יומן הרגעים. לא יותר מפעם בכמה דקות (מסך הערב)
 //    update_player   רקע ואופי של שחקן שנמצא פה
 //    wake_host       מעיר את המארח שיגיב: פנו אליו — תמיד; דיברו עליו, או קרה
-//                    משהו — לא יותר מפעם בכמה דקות (מסך הערב), ונאכף כאן בקוד
+//                    משהו — לא יותר מפעם בכמה דקות (מסך הערב), ונאכף כאן בקוד.
+//                    המארח לא פנוי — לא מעירים, והבקשה נשמרת לסבב הבא (keepMissedWake)
 // ============================================================
 
 class RoomOrchestrator(private val context: RoomOrchestratorContext) {
@@ -79,8 +81,17 @@ class RoomOrchestrator(private val context: RoomOrchestratorContext) {
             appendLine()
         }
 
-        appendLine("מה שנשמע בחדר מאז הפעם הקודמת:")
-        heard.forEach { appendLine("[${CLOCK.format(Instant.ofEpochMilli(it.at))}] ${it.text}") }
+        context.missedWake?.let { missed ->
+            appendLine("בסבב הקודם רצית להעיר את המארח (${missed.why}, לפני ${missed.minutesAgo} דקות): «${missed.what}» — הוא היה עסוק. אם זה עדיין רלוונטי — נסה שוב.")
+            appendLine()
+        }
+
+        if (heard.isEmpty()) {
+            appendLine("מאז הפעם הקודמת לא נשמע בחדר שום דבר חדש.")
+        } else {
+            appendLine("מה שנשמע בחדר מאז הפעם הקודמת:")
+            heard.forEach { appendLine("[${CLOCK.format(Instant.ofEpochMilli(it.at))}] ${it.text}") }
+        }
     }
 
     private companion object {
@@ -164,6 +175,7 @@ private val REASONS = listOf(ADDRESSED, ABOUT, EVENT)
 /**
  * פעם אחת בסבב. פנו אליו — תמיד; כל סיבה אחרת — לא פחות מ"השכמה מהחדר כל ... דקות" (מסך הערב) מההערה
  * הקודמת: כל הערה היא תור מלא של המארח על Opus, והכפתור נעול בזמן שהוא חושב.
+ * המארח לא פנוי — לא מעירים, ולא מחכים; הבקשה נשמרת, והסבב הבא רואה אותה. נדחה מכל סיבה אחרת — נשכח.
  */
 private class WakeHostAction(private val context: RoomOrchestratorContext) : Action {
 
@@ -190,7 +202,12 @@ private class WakeHostAction(private val context: RoomOrchestratorContext) : Act
                 return "לא עכשיו — הערת אותו לפני $minutes דקות. אפשר שוב אחרי $limit דקות."
             }
         }
-        if (!context.hostIsFree()) return "המארח לא פנוי עכשיו — מדבר עם מישהו, או שההקשבה כובתה. לא הוער; אפשר לנסות בסבב הבא."
+        // לפני "לא פנוי": הוא כבר הוער בסבב הזה, ואולי כבר התעורר — את זה לא שומרים לסבב הבא.
+        if (woke.get()) return "כבר הערת אותו בסבב הזה."
+        if (!context.hostIsFree()) {
+            context.keepMissedWake(what, why)
+            return "המארח לא פנוי עכשיו — מדבר עם מישהו, או שההקשבה כובתה. לא הוער; בסבב הבא תראה את זה שוב, ותוכל לנסות שוב."
+        }
         if (!woke.compareAndSet(false, true)) return "כבר הערת אותו בסבב הזה."
         context.wakeHost(what)
         return "המארח מתעורר."

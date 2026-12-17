@@ -9,6 +9,7 @@ import com.aigame.objects.Moment
 import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.orchestrator.Llms
+import com.aigame.orchestrator.MissedWake
 import com.aigame.orchestrator.RoomOrchestrator
 import com.aigame.orchestrator.RoomOrchestratorContext
 import com.aigame.state.HostMemoryState
@@ -29,12 +30,16 @@ class RoomOrchestratorTest {
         private val minutesSinceWake: Long? = null,
         private val hostFree: Boolean = true,
         minutesSinceMoment: Long? = null,
+        override val missedWake: MissedWake? = null,
+        // אחרי שהעיר אותו — כבר לא פנוי (המארח התעורר באמצע הסבב).
+        private val busyOnceWoken: Boolean = false,
     ) : RoomOrchestratorContext {
         private var momentAgo = minutesSinceMoment
         override val hostName = "ג'ימיקלוד"
         val moments = mutableListOf<String>()
         val players = mutableListOf<Player>()
         val woke = mutableListOf<String>()
+        val kept = mutableListOf<Pair<String, String>>()
 
         override fun addMoment(what: String) {
             moments += what
@@ -49,7 +54,11 @@ class RoomOrchestratorTest {
 
         override fun minutesSinceHostWoke() = minutesSinceWake
 
-        override fun hostIsFree() = hostFree
+        override fun hostIsFree() = hostFree && !(busyOnceWoken && woke.isNotEmpty())
+
+        override fun keepMissedWake(what: String, why: String) {
+            kept += what to why
+        }
 
         override fun wakeHost(what: String) {
             woke += what
@@ -241,6 +250,71 @@ class RoomOrchestratorTest {
 
         assertTrue(context.woke.isEmpty())
         assertTrue("לא פנוי" in llm.results().single(), llm.results().single())
+    }
+
+    /** עסוק — לא מעירים, אבל זוכרים: הסבב הבא יראה את זה, ויוכל לנסות שוב. */
+    @Test
+    fun `wake_host while the host is not free is kept for the next pass`() = runTest {
+        val llm = calling(FunctionCall("wake_host", mapOf("what" to "דנה שאלה אותו מה השעה", "why" to "פנו אליו")))
+        val context = FakeRoomContext(Llms(claude = llm), evening, hostFree = false)
+
+        RoomOrchestrator(context).run(heard)
+
+        assertEquals(listOf("דנה שאלה אותו מה השעה" to "פנו אליו"), context.kept)
+    }
+
+    /** רק "לא פנוי" נשמר. ריק, סיבה לא מוכרת, מוקדם מדי — נדחים ונשכחים, גם כשהוא עסוק. */
+    @Test
+    fun `a wake refused for another reason is not kept`() = runTest {
+        val llm = calling(
+            FunctionCall("wake_host", mapOf("what" to "", "why" to "פנו אליו")),
+            FunctionCall("wake_host", mapOf("what" to "דנה שאלה אותו מה השעה", "why" to "סתם")),
+            FunctionCall("wake_host", mapOf("what" to "דנה אמרה שהוא מצחיק", "why" to "דיברו עליו")),
+        )
+        val context = FakeRoomContext(Llms(claude = llm), evening, minutesSinceWake = 2, hostFree = false)
+
+        RoomOrchestrator(context).run(heard)
+
+        assertTrue(context.kept.isEmpty(), context.kept.toString())
+    }
+
+    /** הוער בסבב הזה, ומיד התעורר: קריאה שנייה נדחית כי כבר הוער — ולא נשמרת לסבב הבא. */
+    @Test
+    fun `a second wake in a pass is not kept`() = runTest {
+        val llm = calling(
+            FunctionCall("wake_host", mapOf("what" to "דנה שאלה אותו מה השעה", "why" to "פנו אליו")),
+            FunctionCall("wake_host", mapOf("what" to "ועוד משהו", "why" to "פנו אליו")),
+        )
+        val context = FakeRoomContext(Llms(claude = llm), evening, busyOnceWoken = true)
+
+        RoomOrchestrator(context).run(heard)
+
+        assertEquals(listOf("דנה שאלה אותו מה השעה"), context.woke)
+        assertTrue(context.kept.isEmpty(), context.kept.toString())
+        assertTrue("כבר" in llm.results()[1], llm.results()[1])
+    }
+
+    /** הסבב הקודם לא הצליח להעיר אותו כי הוא היה עסוק — הסוכן שומע על זה, גם כשלא נשמע כלום חדש. */
+    @Test
+    fun `it sees the wake it missed because the host was busy`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "אין חדש") }
+        val missed = MissedWake("דנה שאלה אותו מה השעה", "פנו אליו", minutesAgo = 5)
+
+        RoomOrchestrator(FakeRoomContext(Llms(claude = llm), evening, missedWake = missed)).run(emptyList())
+
+        val input = (llm.seen.single().single() as AgentHistory.UserInput).text
+        val line = input.lines().singleOrNull { "דנה שאלה אותו מה השעה" in it }
+        assertTrue(line != null && "פנו אליו" in line && "לפני 5 דקות" in line && "עסוק" in line, input)
+    }
+
+    @Test
+    fun `without a missed wake it does not mention one`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "אין חדש") }
+
+        RoomOrchestrator(FakeRoomContext(Llms(claude = llm), evening)).run(heard)
+
+        val input = (llm.seen.single().single() as AgentHistory.UserInput).text
+        assertTrue("עסוק" !in input && "רצית להעיר" !in input, input)
     }
 
     @Test

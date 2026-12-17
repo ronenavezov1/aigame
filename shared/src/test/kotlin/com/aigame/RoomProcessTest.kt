@@ -61,6 +61,16 @@ class RoomProcessTest {
         else LlmResponse(textReply = "סיימתי")
     }
 
+    /** בכל סבב הסוכן מעיר את המארח: פנו אליו. */
+    private val addressed = "דנה שאלה את בדיקון מה השעה"
+    private fun addressing() = ScriptedLlm { history ->
+        if (history.last() is AgentHistory.UserInput) LlmResponse(functionCalls = listOf(FunctionCall("wake_host", mapOf("what" to addressed, "why" to "פנו אליו"))))
+        else LlmResponse(textReply = "סיימתי")
+    }
+
+    /** מה הסוכן קיבל בתחילת כל סבב, לפי הסדר. */
+    private fun ScriptedLlm.passes() = seen.filter { it.size == 1 }.map { (it.single() as AgentHistory.UserInput).text }
+
     private fun TestScope.woken(): List<HostEvent> {
         val got = mutableListOf<HostEvent>()
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { appStateManager.events.hostEvents.collect { got += it } }
@@ -233,9 +243,9 @@ class RoomProcessTest {
         assertEquals(listOf<HostEvent>(HostEvent.RoomNoticed("כוסית")), woken)
     }
 
-    /** לא מחכים שהוא יתפנה: באמצע שיחה — לא מעירים, וגם לא אחר כך. */
+    /** לא מחכים שהוא יתפנה: באמצע שיחה — לא מעירים, וגם לא כשהוא מתפנה. רק הסוכן, בסבב הבא, יכול לנסות שוב. */
     @Test
-    fun `while someone talks with him the room does not wake him - not later either`() = runTest {
+    fun `while someone talks with him the room does not wake him - not when he is free again either`() = runTest {
         val woken = woken()
         start(waking)
         appStateManager.updateHost { it.copy(phase = Phase.AWAKE) }
@@ -250,7 +260,7 @@ class RoomProcessTest {
     }
 
     @Test
-    fun `while someone holds the button the room does not wake him - not later either`() = runTest {
+    fun `while someone holds the button the room does not wake him - not when he is free again either`() = runTest {
         val woken = woken()
         start(waking)
         runCurrent()
@@ -320,5 +330,102 @@ class RoomProcessTest {
 
         assertEquals(2, llm.seen.count { it.first() is AgentHistory.UserInput && it.size == 1 }) // שני סבבים
         assertEquals(listOf<HostEvent>(HostEvent.RoomNoticed("כוסית")), woken)
+    }
+
+    /** פנו אליו כשהוא היה עסוק: לא מעירים באמצע — אבל הסבב הבא רואה את זה, גם בלי שום דבר חדש, ומנסה שוב. */
+    @Test
+    fun `a wake refused while he was busy is tried again in the next pass`() = runTest {
+        val woken = woken()
+        val llm = addressing()
+        start(llm)
+        appStateManager.updateHost { it.copy(phase = Phase.AWAKE) }
+        room.addHeard("בדיקון, מה השעה?")
+
+        advanceTimeBy(pass + 1)
+        runCurrent()
+        assertTrue(woken.isEmpty())
+
+        appStateManager.updateHost { it.copy(phase = Phase.SLEEPING) }
+        advanceTimeBy(pass) // לא נשמע כלום חדש
+        runCurrent()
+
+        val passes = llm.passes()
+        assertEquals(2, passes.size)
+        assertTrue(addressed in passes[1], passes[1])
+        assertEquals(listOf<HostEvent>(HostEvent.RoomNoticed(addressed)), woken)
+    }
+
+    @Test
+    fun `a missed wake is forgotten when the switch goes off`() = runTest {
+        val woken = woken()
+        val llm = addressing()
+        start(llm)
+        appStateManager.updateHost { it.copy(phase = Phase.AWAKE) }
+        room.addHeard("בדיקון, מה השעה?")
+        advanceTimeBy(pass + 1)
+        runCurrent()
+
+        appStateManager.updateHost { it.copy(phase = Phase.SLEEPING) }
+        memory.setRoomListening(false)
+        runCurrent()
+        memory.setRoomListening(true)
+        runCurrent()
+        advanceTimeBy(pass)
+        runCurrent()
+
+        assertEquals(1, llm.passes().size)
+        assertTrue(woken.isEmpty())
+    }
+
+    /** הסבב הבא רואה את מה שהוחמץ פעם אחת. הסוכן החליט לא לנסות שוב — זה נשכח. */
+    @Test
+    fun `a missed wake is offered once`() = runTest {
+        var passNo = 0
+        val llm = ScriptedLlm { history ->
+            if (history.last() is AgentHistory.UserInput && ++passNo == 1) {
+                LlmResponse(functionCalls = listOf(FunctionCall("wake_host", mapOf("what" to addressed, "why" to "פנו אליו"))))
+            } else LlmResponse(textReply = "אין חדש")
+        }
+        start(llm)
+        appStateManager.updateHost { it.copy(phase = Phase.AWAKE) }
+        room.addHeard("בדיקון, מה השעה?")
+
+        advanceTimeBy(pass + 1)
+        runCurrent()
+        repeat(2) { // לא נשמע כלום חדש
+            advanceTimeBy(pass)
+            runCurrent()
+        }
+
+        assertEquals(2, llm.passes().size) // הסבב שבו הוחמץ, והסבב שראה אותו — ולא עוד
+    }
+
+    /** נדחה כי היה עסוק, ובאותו סבב התפנה והוער: מה שהוחמץ כבר נאמר לו — לא מעירים אותו שוב בסבב הבא. */
+    @Test
+    fun `a missed wake that succeeds later in the same pass is not tried again`() = runTest {
+        val woken = woken()
+        var call = 0
+        val llm = ScriptedLlm { history ->
+            if (history.last() is AgentHistory.UserInput && call > 0) return@ScriptedLlm LlmResponse(textReply = "אין חדש")
+            when (++call) {
+                1 -> LlmResponse(functionCalls = listOf(FunctionCall("wake_host", mapOf("what" to addressed, "why" to "פנו אליו"))))
+                2 -> { // נדחה — ובינתיים השיחה נגמרה, והוא חזר לישון
+                    appStateManager.updateHost { it.copy(phase = Phase.SLEEPING) }
+                    LlmResponse(functionCalls = listOf(FunctionCall("wake_host", mapOf("what" to addressed, "why" to "פנו אליו"))))
+                }
+                else -> LlmResponse(textReply = "סיימתי")
+            }
+        }
+        start(llm)
+        appStateManager.updateHost { it.copy(phase = Phase.AWAKE) }
+        room.addHeard("בדיקון, מה השעה?")
+
+        advanceTimeBy(pass + 1)
+        runCurrent()
+        advanceTimeBy(pass) // לא נשמע כלום חדש
+        runCurrent()
+
+        assertEquals(listOf<HostEvent>(HostEvent.RoomNoticed(addressed)), woken)
+        assertEquals(1, llm.passes().size)
     }
 }

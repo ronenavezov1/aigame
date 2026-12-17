@@ -3,6 +3,9 @@ package com.aigame.orchestrator
 import com.aigame.objects.Player
 import com.aigame.state.HostMemoryState
 
+/** wake_host שנדחה בסבב הקודם רק כי המארח לא היה פנוי: מה, למה, ולפני כמה דקות. */
+data class MissedWake(val what: String, val why: String, val minutesAgo: Long)
+
 /**
  * כל מה שהסוכן המאזין מקבל מבחוץ — ואין לו שום דבר אחר. את כל זה נותן RoomProcess,
  * שבונה את הסוכן בכל סבב: הזיכרון, הכתיבה אליו (ל-state ולקובץ), ה-LLM-ים, וההשכמה.
@@ -33,6 +36,12 @@ interface RoomOrchestratorContext {
      * וההקשבה לחדר דלוקה. לא פנוי — לא מעירים, ולא מחכים שיתפנה.
      */
     fun hostIsFree(): Boolean
+
+    /** wake_host שנדחה בסבב הקודם רק כי המארח לא היה פנוי — הסוכן יכול לנסות שוב. null = אין. */
+    val missedWake: MissedWake?
+
+    /** wake_host נדחה רק כי המארח לא פנוי: נשמר לסבב הבא. רק האחרון — חדש מחליף את הקודם. */
+    fun keepMissedWake(what: String, why: String)
 
     /** מעיר את המארח עכשיו: HostEvent.RoomNoticed(what). */
     fun wakeHost(what: String)
