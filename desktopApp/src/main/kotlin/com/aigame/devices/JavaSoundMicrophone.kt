@@ -1,6 +1,5 @@
 package com.aigame.devices
 
-import com.aigame.audio.pcmLevel
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -23,7 +22,7 @@ class JavaSoundMicrophone : Microphone {
     private var reader: Thread? = null
 
     @Synchronized
-    override fun start(onLevel: (Float) -> Unit): Boolean {
+    override fun start(onAudio: (ByteArray) -> Unit): Boolean {
         if (line != null) return true
 
         val opened = try {
@@ -43,7 +42,7 @@ class JavaSoundMicrophone : Microphone {
                 val n = opened.read(chunk, 0, chunk.size)
                 if (n <= 0) break
                 out.write(chunk, 0, n)
-                onLevel(pcmLevel(chunk, n))
+                onAudio(chunk.copyOf(n)) // chunk ממוחזר בקריאה הבאה
             }
         }, "microphone").apply { isDaemon = true; start() }
         return true

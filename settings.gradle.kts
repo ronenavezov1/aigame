@@ -11,7 +11,7 @@ dependencyResolutionManagement {
     repositories {
         mavenCentral()
         google()
-        // sherpa-onnx (זיהוי דובר) מתפרסמת רק ב-JitPack — ורק אותה לוקחים משם.
+        // sherpa-onnx (טביעת קול והגלאי של השם) מתפרסמת רק ב-JitPack — ורק אותה לוקחים משם.
         maven("https://jitpack.io") {
             content { includeGroup("com.github.k2-fsa.sherpa-onnx") }
         }

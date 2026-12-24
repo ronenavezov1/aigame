@@ -7,8 +7,8 @@
 | מודול | מה יש בו |
 |---|---|
 | `shared/` | ספריית Kotlin/JVM רגילה: כל מה שאינו מסך — הלוגיקה, הסוכן, Gemini, הקבצים, ו-`ServiceWiring` שבונה את השירותים. בלי שום קוד של פלטפורמה |
-| `desktopApp/` | המשחק במחשב: `Main`, ה-`.env` → `AiWiring` → `ServiceWiring`, המסך (`view/`, Compose), ומיקרופון / רמקול / טביעת קול של מחשב |
-| `androidApp/` | המשחק בטאבלט: `MainActivity`, ה-`.env` (דרך `BuildConfig`, בזמן הבנייה) → `ServiceWiring`, המסך (`view/`, Jetpack Compose), ומיקרופון / רמקול / טביעת קול של אנדרואיד |
+| `desktopApp/` | המשחק במחשב: `Main`, ה-`.env` → `AiWiring` → `ServiceWiring`, המסך (`view/`, Compose), ומיקרופון / רמקול / טביעת קול / גלאי השם של מחשב |
+| `androidApp/` | המשחק בטאבלט: `MainActivity`, ה-`.env` (דרך `BuildConfig`, בזמן הבנייה) → `ServiceWiring`, המסך (`view/`, Jetpack Compose), ומיקרופון / רמקול / טביעת קול / גלאי השם של אנדרואיד |
 
 פלטפורמה חדשה = אפליקציה חדשה ליד השתיים, בלי לגעת ב-`shared`.
 
@@ -20,12 +20,12 @@
 | `devices/` | `shared` + אפליקציה | `Microphone`, `Speaker` — ה-interfaces ב-`shared`, המימוש בכל אפליקציה. במיקרופון נוגע רק `MicrophoneRepository` |
 | `viewmodel/` | `shared` | שלושה — הפרצוף, הערב, השחקנים: מתרגמים states למסך, ואירועים מהמסך לפונקציות ברפוזיטורי |
 | `repository/` | `shared` | פסיביים: עושים משהו רק כשקוראים להם |
-| `process/` | `shared` | חיים בלי מסך: `start()` / `stop()`, מאזינים ומגיבים |
+| `process/` | `shared` | חיים בלי מסך: `start()` / `stop()`, מאזינים ומגיבים. `WakeWordProcess` (שומע את השם ומקשיב לתשובה) מופעל כמו כולם; בלי גלאי (`NoWakeWordDetector`) הוא לא מקשיב לשם |
 | `state/` | `shared` | `AppStateManager` וה-States — מקור האמת היחיד |
 | `audio/` | `shared` | WAV, עוצמה, רוויה, גובה קול — Kotlin טהור |
 | `util/` | `shared` | שעה מקומית (`clockText`), עיגול מספרים (`fixed`) |
 | `objects/` | `shared` | אובייקטי-תחום |
-| `speech/` | `shared` + אפליקציה | קול ↔ טקסט: ה-interfaces ו-Gemini (`shared`); טביעת הקול, sherpa (בכל אפליקציה) |
+| `speech/` | `shared` + אפליקציה | קול ↔ טקסט: ה-interfaces, Gemini, ו-`WakeWordModel` — הקבצים, המילה והספים של הגלאי של השם (`shared`); טביעת הקול והגלאי של השם, sherpa (בכל אפליקציה) |
 | `storage/` | `shared` | ה-interfaces של האחסון, והקבצים ב-`data/`: השחקנים (כל אחד עם טביעת הקול שלו), השעון, ורגעים מהערב |
 | `orchestrator/` | `shared` | הסוכן: קלט → פלט (`HostInput` / `HostOutput`), בלי מצב. כל מה שיש לו מגיע ב-context. `HostProcess` בונה אותו מחדש בכל תור |
 
@@ -49,8 +49,8 @@
 - **המסך משוכפל:** `view/` בכל אפליקציה, שני העותקים זהים. תיקון במסך נעשה בשניהם —
   `diff -r desktopApp/src/main/kotlin/com/aigame/view androidApp/src/main/kotlin/com/aigame/view` צריך להיות ריק.
   הבדל מכוון — בהערה בראש הקובץ, בשני העותקים.
-- רק `ServiceWiring` בונה שירותים. רק האפליקציות קוראות לו: מעבירות הגדרות, תיקייה וטביעת קול של
-  הפלטפורמה, ומחברות את מה שחוזר ל-`AppRepository`.
+- רק `ServiceWiring` בונה שירותים. רק האפליקציות קוראות לו: מעבירות הגדרות, תיקייה, וטביעת הקול
+  והגלאי של השם של הפלטפורמה, ומחברות את מה שחוזר ל-`AppRepository`.
 - הלוג — slf4j בכל מקום: logback במחשב, `LogcatSlf4j` באנדרואיד.
 - בדיקות: `./gradlew test` מריץ את הבדיקות של `shared` ו-`desktopApp`. ב-`shared/src/testFixtures` —
   `ScriptedLlm` ו-`FakeContext`, גם לבדיקות של `desktopApp`.
@@ -98,7 +98,7 @@
 ## AppRepository ו-Main
 
 - `AppRepository` — הרפוזיטורי שכל ViewModel מחזיק. מקבל מ-`Main` את `AppStateManager` ואת השירותים
-  (שמיעה, קול, טביעת קול, מיקרופון, אחסון, קבצים, ואם יש מוח). ב-`init` בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`),
+  (שמיעה, קול, טביעת קול, הגלאי של השם, מיקרופון, אחסון, קבצים, ואם יש מוח). ב-`init` בונה את הרפוזיטורים וטוען אותם מהדיסק (`load()`),
   ואחרי זה לא קורא לאף אחד מהם. ב-`close` סוגר אותם. חושף אותם ואת `AppStates`.
 - `Main` (במחשב) ו-`MainActivity` (בטאבלט) — בונים את `AppStateManager` (צד הכתיבה הולך ל-`AppRepository`,
   ולתהליכים — רק כ-`AppStates`), את השירותים (`ServiceWiring`), את `AppRepository` ואת התהליכים, ומפעילים אותם (`start`) לפני

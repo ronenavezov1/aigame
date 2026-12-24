@@ -13,6 +13,7 @@ import com.aigame.speech.SpeechToText
 import com.aigame.state.AppStateManager
 import com.aigame.storage.DataFiles
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -20,9 +21,12 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** ההקלטה אחרי שהכפתור שוחרר: מי אמר (טביעת קול) ומה (טקסט) — ולמארח. */
+/** ההקלטה — של הכפתור, או של ההקשבה לתשובה: מי אמר (טביעת קול) ומה (טקסט) — ולמארח. */
 class RecordingProcessTest {
 
     private val files = InMemoryDataFiles()
@@ -30,6 +34,9 @@ class RecordingProcessTest {
     private val memory = MemoryRepository(appStateManager, InMemoryMemoryStore())
     private val mic = FakeMicrophone()
     private val voices = VoiceprintRepository(appStateManager, FakeRecognizer(mapOf(1.toByte() to floatArrayOf(1f, 0f))))
+
+    // אחד — לבדיקה ולתהליך: הבדיקה פותחת את הקריאה, והתהליך שולח אליה את התשובה.
+    private val host = HostRepository(appStateManager)
 
     /** מה המארח שמע. */
     private fun TestScope.events(): List<HostEvent> {
@@ -41,7 +48,7 @@ class RecordingProcessTest {
     /** המיקרופון, והתהליך שמעבד את ההקלטות שלו — כבר רץ. */
     private fun TestScope.microphone(stt: SpeechToText = NoSpeechToText, files: DataFiles = this@RecordingProcessTest.files): MicrophoneRepository {
         val microphone = MicrophoneRepository(appStateManager, files, mic)
-        RecordingProcess(backgroundScope, appStateManager, HostRepository(appStateManager), memory, microphone, SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון"), voices).start()
+        RecordingProcess(backgroundScope, appStateManager, host, memory, microphone, SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון"), voices).start()
         return microphone
     }
 
@@ -147,5 +154,70 @@ class RecordingProcessTest {
         runCurrent()
 
         assertEquals(listOf<HostEvent>(HostEvent.Misheard, HostEvent.Misheard), events)
+    }
+
+    @Test
+    fun `an answer recording reaches the host as the answer - never as enrollment`() = runTest {
+        memory.addPlayer(Player("דנה"))
+        val events = events()
+        val microphone = microphone(stt = object : SpeechToText {
+            override val isConfigured = true
+            override suspend fun transcribe(wav: ByteArray, hints: List<String>) = "משימה"
+        })
+        host.called(1); host.listenForAnswer(1)
+        voices.startEnrollment("דנה")
+
+        microphone.startAnswer()
+        mic.next = { recording(1) }; microphone.endAnswer(keep = true)
+        runCurrent()
+
+        assertEquals("משימה", assertIs<HostEvent.Heard>(events.last()).text)
+        assertNull(assertNotNull(appStateManager.hostMemoryState.value.player("דנה")).voiceprint) // לא נשמרה טביעה
+        assertEquals("דנה", appStateManager.voiceprintState.value.enrolling) // והאיתחול עוד מחכה להקלטה שלה
+    }
+
+    @Test
+    fun `an answer nobody understood - nobody answered`() = runTest {
+        val events = events()
+        val microphone = microphone()
+        host.called(1); host.listenForAnswer(1)
+
+        microphone.startAnswer()
+        mic.next = { byteArrayOf(1, 2, 3) }; microphone.endAnswer(keep = true)
+        runCurrent()
+
+        assertEquals(listOf(HostEvent.Called(1), HostEvent.NobodyAnswered(1)), events)
+        assertFalse(appStateManager.microphoneState.value.isUnderstanding)
+    }
+
+    @Test
+    fun `a button recording and an answer recording - one after the other, in order`() = runTest {
+        val started = mutableListOf<String>() // מה התחיל להיות מתומלל, לפי הסדר
+        val release = Channel<Unit>(Channel.UNLIMITED) // כל Unit — תמלול אחד נגמר
+        val events = events()
+        val microphone = microphone(stt = object : SpeechToText {
+            override val isConfigured = true
+            override suspend fun transcribe(wav: ByteArray, hints: List<String>): String {
+                val text = if (wav.first() == 1.toByte()) "מהכפתור" else "מההקשבה"
+                started += text
+                release.receive()
+                return text
+            }
+        })
+        host.called(1); host.listenForAnswer(1)
+
+        // בלי runCurrent ביניהן, ומיד אחרי start(): שתיהן מחכות כשהתהליך עוד לא רץ אפילו פעם אחת.
+        microphone.startListening()
+        mic.next = { byteArrayOf(1, 2, 3) }; microphone.stopListening(keep = true)
+        microphone.startAnswer()
+        mic.next = { byteArrayOf(2, 3, 4) }; microphone.endAnswer(keep = true)
+        runCurrent()
+        assertEquals(listOf("מהכפתור"), started) // השנייה מחכה שהראשונה תיגמר
+
+        release.trySend(Unit); runCurrent()
+        assertEquals(listOf("מהכפתור", "מההקשבה"), started)
+
+        release.trySend(Unit); runCurrent()
+        assertEquals(listOf("מהכפתור", "מההקשבה"), events.filterIsInstance<HostEvent.Heard>().map { it.text })
     }
 }

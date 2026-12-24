@@ -6,6 +6,7 @@ import com.aiagent.lib.llm.LlmClient
 import com.aiagent.lib.llm.LlmResponse
 import com.aiagent.lib.llm.ModelTier
 import com.aigame.objects.Ability
+import com.aigame.objects.Address
 import com.aigame.objects.HostExamples
 import com.aigame.objects.Player
 import com.aigame.objects.Task
@@ -22,6 +23,9 @@ import com.aigame.state.HostMemoryState
 class ScriptedLlm(private val script: (List<AgentHistory>) -> LlmResponse) : LlmClient {
     val seen = mutableListOf<List<AgentHistory>>()
     val systemPrompts = mutableListOf<String>()
+    /** מה התסריט עונה — כדי לבנות תסריט מעל תסריט. */
+    fun answer(history: List<AgentHistory>): LlmResponse = script(history)
+
     override val providerName = "fake"
     override fun modelNameFor(tier: ModelTier) = "fake"
     override suspend fun sendMessage(
@@ -43,8 +47,25 @@ class FakeContext(
     override var memory: HostMemoryState = HostMemoryState(),
     override val examples: HostExamples = HostExamples(),
 ) : HostOrchestratorContext {
+    override val givenExamples = mutableSetOf<String>()
+
     override fun addPlayer(player: Player) {
         memory = memory.copy(players = memory.players + (player.name to player))
+    }
+
+    override fun updateCard(name: String, background: String, character: String, address: Address) = change(name) {
+        it.copy(
+            background = background.ifBlank { it.background },
+            character = character.ifBlank { it.character },
+            address = if (address == Address.UNKNOWN) it.address else address,
+        )
+    }
+
+    override fun setPresent(player: String, present: Boolean) = change(player) { it.copy(present = present) }
+
+    private fun change(name: String, change: (Player) -> Player) {
+        val player = memory.players[name] ?: return
+        memory = memory.copy(players = memory.players + (name to change(player)))
     }
 
     override fun grantAbility(player: String, ability: Ability) {

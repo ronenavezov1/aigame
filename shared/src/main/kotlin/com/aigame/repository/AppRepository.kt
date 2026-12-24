@@ -6,6 +6,7 @@ import com.aigame.objects.WakeSchedule
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.speech.SpeechToText
 import com.aigame.speech.TextToSpeech
+import com.aigame.speech.WakeWordDetector
 import com.aigame.state.AppStateManager
 import com.aigame.state.AppStates
 import com.aigame.storage.DataFiles
@@ -13,17 +14,18 @@ import com.aigame.storage.MemoryStore
 
 // ============================================================
 //  הרפוזיטורי שה-ViewModel מחזיק. מקבל מבחוץ את מקור האמת ואת
-//  השירותים — מוח, שמיעה, קול, טביעת קול, אחסון וקבצים. מי שבונה
-//  אותם: ServiceWiring, לפי מה שכל אפליקציה מעבירה לו.
+//  השירותים — מוח, שמיעה, קול, טביעת קול, הגלאי של השם, אחסון
+//  וקבצים. מי שבונה אותם: ServiceWiring, לפי מה שכל אפליקציה מעבירה לו.
 //
 //  ב-init בונה את הרפוזיטורים וטוען את הזיכרון (עם טביעות הקול),
 //  לפי סדר השורות: כל שורה משתמשת רק במה שמעליה.
 //
 //      AppRepository
 //        ├── states            המצב — מקור האמת היחיד, לקריאה בלבד
-//        ├── microphone        MicrophoneRepository — המיקרופון: הכפתור, וחתיכות של החדר
+//        ├── microphone        MicrophoneRepository — המיקרופון: הכפתור, חתיכות של החדר, וההקשבה לתשובה
 //        ├── speech            SpeechToTextRepository — הקלטה → טקסט
 //        ├── voiceprints       VoiceprintRepository — איתחול וזיהוי טביעות קול
+//        ├── wakeWord          WakeWordRepository — הגלאי ששומע את השם שלו
 //        ├── memory            MemoryRepository — הזיכרון; מהמסך: מי נוכח
 //        ├── room              RoomRepository — מה שנשמע בחדר, עד הסבב הבא של הסוכן המאזין
 //        ├── host              HostRepository — הפקודות למארח
@@ -41,12 +43,14 @@ class AppRepository(
     microphoneDevice: Microphone,
     memoryStore: MemoryStore,
     files: DataFiles,
-    /** השם של המארח — מ-style-examples.json. הולך למסך ולזיהוי הדיבור. */
+    /** השם של המארח — קבוע (HOST_NAME). הולך למסך ולזיהוי הדיבור. */
     val hostName: String,
     /** משפטי ההמתנה והקול שלהם — מ-filler-examples.json. */
     fillerExamples: FillerExamples,
     /** טווח ההתעוררות מההגדרות (.env). טווח שנשמר בפאנל גובר עליו. */
     val defaultWake: WakeSchedule,
+    /** הגלאי של השם, מהפלטפורמה (אין מודל — NoWakeWordDetector). רק WakeWordRepository נוגע בו. */
+    wakeWord: WakeWordDetector,
 ) : AutoCloseable {
 
     /** המצב, לקריאה בלבד: צילום (.value) או האזנה. לכתוב אפשר רק דרך הרפוזיטורים. */
@@ -55,6 +59,7 @@ class AppRepository(
     val memory = MemoryRepository(appStateManager, memoryStore).also { it.load() }
     val speech = SpeechToTextRepository(appStateManager, stt, hostName)
     val voiceprints = VoiceprintRepository(appStateManager, recognizer)
+    val wakeWord = WakeWordRepository(wakeWord)
     val room = RoomRepository(appStateManager)
 
     init {
@@ -63,6 +68,7 @@ class AppRepository(
                 isBrainConfigured = isBrainConfigured,
                 isSpeechRecognitionConfigured = stt.isConfigured,
                 isVoiceprintConfigured = recognizer.isConfigured,
+                isWakeWordConfigured = wakeWord.isConfigured,
             )
         }
     }
@@ -76,8 +82,11 @@ class AppRepository(
     val microphone = MicrophoneRepository(appStateManager, files, microphoneDevice)
 
     /**
-     * אין מה לסגור: שום דבר לא רץ כאן ברקע (זה של התהליכים), ואין מה לשמור —
-     * כל שינוי בזיכרון כבר נכתב לקובץ. נשאר כאן כדי שיהיה מקום אחד לסגור בו.
+     * סוגר את הגלאי של השם — גם אם תהליך עוד באמצע קטע: WakeWordRepository דואג שלא ייגע בו
+     * אחרי זה. חוץ ממנו אין מה לסגור: שום דבר לא רץ כאן ברקע (זה של התהליכים), ואין מה לשמור —
+     * כל שינוי בזיכרון כבר נכתב לקובץ.
      */
-    override fun close() {}
+    override fun close() {
+        wakeWord.close()
+    }
 }

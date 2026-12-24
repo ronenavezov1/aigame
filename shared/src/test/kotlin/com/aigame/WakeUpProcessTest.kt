@@ -7,6 +7,8 @@ import com.aigame.process.WakeUpProcess
 import com.aigame.repository.HostRepository
 import com.aigame.repository.MemoryRepository
 import com.aigame.state.AppStateManager
+import com.aigame.state.Call
+import com.aigame.state.CallStage
 import com.aigame.state.Phase
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -75,6 +77,25 @@ class WakeUpProcessTest {
         assertTrue(rang.isEmpty(), "קם באמצע שיחה")
 
         appStateManager.updateHost { it.copy(phase = Phase.SLEEPING) } // השיחה נגמרה
+        runCurrent()
+        assertEquals(listOf<HostEvent>(HostEvent.WakeUp), rang)
+    }
+
+    /** קראו לו בשם כשהוא עוד ישן (HostProcess לא הגיע לתור): "ישן" לא מספיק — מחכים שהקריאה תיגמר, ושיירדם אחריה. */
+    @Test
+    fun `when the time comes during a call he waits for it to end and for sleep`() = runTest {
+        val rang = clockOfOneMinute()
+
+        advanceTimeBy(50_000)
+        appStateManager.updateHost { it.copy(call = Call(at = 1, stage = CallStage.CALLED)) } // קראו לו — עוד ישן
+        advanceTimeBy(50_000) // הזמן הגיע באמצע הקריאה
+        assertTrue(rang.isEmpty(), "קם באמצע קריאה")
+
+        appStateManager.updateHost { it.copy(phase = Phase.AWAKE, call = null) } // ענה, והקריאה נגמרה — עוד ער
+        runCurrent()
+        assertTrue(rang.isEmpty(), "קם לפני שנרדם")
+
+        appStateManager.updateHost { it.copy(phase = Phase.SLEEPING) } // נרדם
         runCurrent()
         assertEquals(listOf<HostEvent>(HostEvent.WakeUp), rang)
     }

@@ -25,7 +25,13 @@ class ExamplesStorageTest {
         val fillers = ExamplesStorage.load().fillers
         assertTrue(fillers.thinking.isNotEmpty(), "filler-examples.json: אין משפטים \"בזמן שהוא חושב\"")
         assertTrue(fillers.misheard.isNotEmpty(), "filler-examples.json: אין משפטים \"כשלא הבין\"")
-        assertTrue((fillers.thinking + fillers.misheard).none { it.isBlank() }, "משפט ריק הגיע להקלטה")
+        assertTrue(fillers.called.isNotEmpty(), "filler-examples.json: אין משפטים \"כשקוראים לו\"")
+        assertTrue(fillers.calledAwake.isNotEmpty(), "filler-examples.json: אין משפטים \"כשקוראים לו והוא ער\"")
+        assertTrue(fillers.nobodyAnswered.isNotEmpty(), "filler-examples.json: אין משפטים \"כשלא ענו לו\"")
+        assertTrue(
+            (fillers.thinking + fillers.misheard + fillers.called + fillers.calledAwake + fillers.nobodyAnswered).none { it.isBlank() },
+            "משפט ריק הגיע להקלטה",
+        )
         assertTrue(SpeechVoice.parse(fillers.voice) != null, "filler-examples.json: קול לא מוכר: ${fillers.voice}")
     }
 

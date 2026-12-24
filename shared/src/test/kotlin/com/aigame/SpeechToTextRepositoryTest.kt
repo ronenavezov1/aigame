@@ -11,8 +11,9 @@ import kotlin.test.assertEquals
 /** מה זיהוי הדיבור מקבל כרמזים: השמות שהכי קשה לו לשמוע נכון. */
 class SpeechToTextRepositoryTest {
 
+    /** גם מי שמסומן שלא פה: "היי, אני אורן, הגעתי" נאמר בדיוק אז. */
     @Test
-    fun `hints - the players who came, and the host's own name`() = runTest {
+    fun `hints - all the players, and the host's own name`() = runTest {
         val appStateManager = AppStateManager()
         appStateManager.updateHostMemory {
             it.copy(players = mapOf("רוני" to Player("רוני"), "אורן" to Player("אורן", present = false)))
@@ -28,6 +29,6 @@ class SpeechToTextRepositoryTest {
 
         SpeechToTextRepository(appStateManager, stt, hostName = "בדיקון").transcribe(byteArrayOf(1))
 
-        assertEquals(listOf("רוני", "בדיקון"), heardHints)
+        assertEquals(listOf("רוני", "אורן", "בדיקון"), heardHints)
     }
 }

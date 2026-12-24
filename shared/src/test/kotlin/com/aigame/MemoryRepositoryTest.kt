@@ -75,6 +75,48 @@ class MemoryRepositoryTest {
     }
 
     @Test
+    fun `updating a card does not touch who is here - and does not bring back a deleted player`() {
+        memory.addPlayer(Player("דנה", background = "מורה"))
+        memory.setPresent("דנה", false)
+
+        memory.updateCard("דנה", background = "", character = "נחושה")
+        memory.updateCard("נמחק", background = "נהג", character = "")
+
+        val dana = store.load().players.getValue("דנה") // נשמר
+        assertEquals(Player("דנה", present = false, background = "מורה", character = "נחושה"), dana)
+        assertEquals(setOf("דנה"), store.load().players.keys)
+    }
+
+    /** "דנה הלכה, יש לה מבחן מחר": רק set_present קובע מי פה. */
+    @Test
+    fun `new details about a player do not change who is here - a new player is here`() {
+        memory.addPlayer(Player("דנה"))
+        memory.setPresent("דנה", false)
+
+        memory.addPlayer(Player("דנה", background = "יש לה מבחן מחר"))
+
+        assertEquals(Player("דנה", present = false, background = "יש לה מבחן מחר"), appStateManager.hostMemoryState.value.player("דנה"))
+    }
+
+    /** ההגרלה מעדיפה את מי שנבחר פחות. מי שהגיע מאוחר עם 0 היה נבחר שוב ושוב, עד שהשלים את הפער. */
+    @Test
+    fun `whoever arrives late starts level with the others in the draw`() {
+        listOf("דנה", "אורן", "רוני").forEach { memory.addPlayer(Player(it)) }
+        memory.setPresent("רוני", false)
+        repeat(5) { memory.markPicked(listOf("דנה", "אורן")) }
+        memory.markPicked(listOf("דנה"))
+        fun picks(name: String) = appStateManager.hostMemoryState.value.player(name)?.picks
+
+        memory.setPresent("רוני", true)
+        memory.addPlayer(Player("חדשה"))
+        assertEquals(listOf(5, 5), listOf("רוני", "חדשה").map(::picks))
+
+        memory.setPresent("דנה", false) // הלכה וחזרה — לא מתאפסת
+        memory.setPresent("דנה", true)
+        assertEquals(6, picks("דנה"))
+    }
+
+    @Test
     fun `deleting a player removes them and their voiceprint`() {
         memory.addPlayer(Player("דנה"))
         memory.setVoiceprint("דנה", listOf(1f))
@@ -150,5 +192,16 @@ class MemoryRepositoryTest {
 
     private companion object {
         const val MINUTE = 60_000L
+    }
+
+    @Test
+    fun `updating a card - the address changes only when it is known`() {
+        memory.addPlayer(Player("דנה", address = Address.FEMALE))
+
+        memory.updateCard("דנה", background = "מורה", character = "")
+        assertEquals(Address.FEMALE, store.load().players.getValue("דנה").address)
+
+        memory.updateCard("דנה", background = "", character = "", address = Address.MALE)
+        assertEquals(Player("דנה", background = "מורה", address = Address.MALE), store.load().players.getValue("דנה"))
     }
 }

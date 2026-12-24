@@ -29,10 +29,14 @@ import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
 import com.aigame.process.RoomProcess
 import com.aigame.process.WakeUpProcess
+import com.aigame.process.WakeWordProcess
 import com.aigame.repository.AppRepository
 import com.aigame.speech.AndroidSpeakerRecognizer
+import com.aigame.speech.AndroidWakeWordDetector
 import com.aigame.speech.NoSpeakerRecognizer
+import com.aigame.speech.NoWakeWordDetector
 import com.aigame.speech.SpeakerRecognizer
+import com.aigame.speech.WakeWordDetector
 import com.aigame.state.AppStateManager
 import com.aigame.view.LocalSystemBars
 import com.aigame.view.PartyScreen
@@ -80,11 +84,12 @@ class MainActivity : ComponentActivity() {
         if (missing.isNotEmpty()) askForPermissions.launch(missing.toTypedArray())
 
         val stateManager = AppStateManager()
-        val services = ServiceWiring.build(AndroidSettings.settings(), filesDir.toPath(), speakerRecognizer())
+        val services = ServiceWiring.build(AndroidSettings.settings(), filesDir.toPath(), speakerRecognizer(), wakeWordDetector())
         // המיקרופון של הטאבלט. רק MicrophoneRepository נוגע בו — גם הכפתור וגם ההקשבה לחדר.
         app = AppRepository(
             stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer, AndroidMicrophone(this),
             services.memoryStore, services.files, services.hostName, services.examples.fillers, services.wakeSchedule,
+            services.wakeWord,
         )
 
         // לפי סדר ההפעלה: מי שמאזין לפני מי ששולח.
@@ -92,11 +97,16 @@ class MainActivity : ComponentActivity() {
             HostProcess(processScope, stateManager, app.host, app.memory, app.voice, app.fillers, services.llms, services.examples),
             RecordingProcess(processScope, stateManager, app.host, app.memory, app.microphone, app.speech, app.voiceprints),
             WakeUpProcess(processScope, stateManager, app.host, app.memory, app.defaultWake),
+            // מאזין לקטעי החדר — לפני RoomProcess, שפותח את ההקשבה לחדר, ומשם הם באים.
+            WakeWordProcess(processScope, stateManager, app.host, app.microphone, app.wakeWord),
             RoomProcess(processScope, stateManager, app.microphone, app.speech, app.room, app.memory, app.host, services.llms, app.hostName),
             HomeModelProcess(processScope, services.llms.local),
         )
         processes.forEach { it.start() }
-        log.info("{} מוכן", app.hostName)
+        log.info(
+            "{} מוכן. {}", app.hostName,
+            if (app.wakeWord.isConfigured) "יש גלאי של השם — מקשיב לשם כשההקשבה לחדר רצה" else "אין גלאי של השם — לא מקשיב לשם",
+        )
 
         party = PartyViewModel(app)
         evening = EveningViewModel(app)
@@ -131,7 +141,10 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) hideSystemBars()
     }
 
-    /** קודם התהליכים, אחר כך ה-ViewModels, ובסוף הרפוזיטורים. כל שינוי בזיכרון כבר נכתב לקובץ. */
+    /**
+     * קודם התהליכים, אחר כך ה-ViewModels, ובסוף הרפוזיטורים — app.close סוגר את הגלאי של השם אחרי stop של
+     * WakeWordProcess (קטע שעוד באמצע — WakeWordRepository מחכה לו). כל שינוי בזיכרון כבר נכתב לקובץ.
+     */
     override fun onDestroy() {
         processes.reversed().forEach { it.stop() }
         party.close()
@@ -174,6 +187,33 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             log.error("טביעת הקול לא עלתה: {}", e.message)
             NoSpeakerRecognizer
+        }
+    }
+
+    /**
+     * יש באפליקציה את כל הקבצים של המודל של השם והספרייה נטענת — הגלאי של השם. אחרת בלעדיו, והמסיבה ממשיכה.
+     * בודקים את הקבצים לפני sherpa: asset חסר מפיל שם את כל האפליקציה, בלי חריגה.
+     */
+    private fun wakeWordDetector(): WakeWordDetector {
+        val dir = BuildConfig.WAKE_WORD_MODEL
+        val present = assets.list(dir).orEmpty().toSet()
+        if (present.isEmpty()) {
+            log.warn("אין מודל של השם באפליקציה ({}) — לא מקשיבים לשם", dir)
+            return NoWakeWordDetector
+        }
+        val missing = AndroidWakeWordDetector.ASSETS.filterNot { it in present }
+        if (missing.isNotEmpty()) {
+            log.warn("חסרים קבצים במודל של השם באפליקציה ({}): {} — לא מקשיבים לשם", dir, missing.joinToString())
+            return NoWakeWordDetector
+        }
+        return try {
+            AndroidWakeWordDetector(assets, dir)
+        } catch (e: UnsatisfiedLinkError) {
+            log.error("הספרייה של הגלאי של השם לא נטענה: {}", e.message)
+            NoWakeWordDetector
+        } catch (e: Exception) {
+            log.error("הגלאי של השם לא עלה: {}", e.message)
+            NoWakeWordDetector
         }
     }
 }

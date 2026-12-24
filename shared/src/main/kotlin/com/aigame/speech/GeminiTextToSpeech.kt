@@ -14,7 +14,8 @@ import java.util.Base64
 // ============================================================
 //  טקסט → אודיו בעברית, דרך מודלי ההקראה של Gemini.
 //
-//  שולחים הוראת משחק + טקסט (בפרקים נפרדים — ttsPrompt), ומקבלים אודיו.
+//  שולחים הוראת משחק + טקסט, ומקבלים אודיו. ההוראה אסור שתיאמר בקול, ואיך
+//  מפרידים אותה תלוי במודל: 3.8 — בשדה משלה, 2.5 — בפרק מעל הטקסט (part).
 //  כל SpeechVoice הוא מודל + קול: CHARON_PRO רץ על Pro (איכותי יותר,
 //  איטי יותר), השאר על Flash. נגמרה המכסה היומית של מודל — עוברים לאחר.
 // ============================================================
@@ -27,6 +28,9 @@ private const val RICH_MODEL = "gemini-2.5-pro-preview-tts"
 private val QUICK_MODELS = listOf(QUICK_MODEL, QUICK_BACKUP, RICH_MODEL)
 private val RICH_MODELS = listOf(RICH_MODEL, QUICK_MODEL, QUICK_BACKUP)
 
+// מודלים שמקבלים את ההוראה בתוך הטקסט, מתחת לכותרת. כל השאר מקריאים את הטקסט מילה במילה.
+private val NOTES_IN_TEXT = setOf(QUICK_BACKUP, RICH_MODEL)
+
 // Gemini מחזיר PCM של 16 ביט, מונו, 24kHz — לפעמים בלי כותרת WAV.
 
 class GeminiTextToSpeech(private val gemini: GeminiApi) : TextToSpeech {
@@ -37,27 +41,48 @@ class GeminiTextToSpeech(private val gemini: GeminiApi) : TextToSpeech {
             SpeechVoice.PUCK -> QUICK_MODELS to "Puck"
             SpeechVoice.FENRIR -> QUICK_MODELS to "Fenrir"
         }
-        val response = withQuotaFallback(models) { model -> gemini.generate(model, request(text, voiceName, style.delivery)) }
+        val response = withQuotaFallback(models) { model -> gemini.generate(model, request(model, text, voiceName, style.delivery)) }
         val audio = partsOf(response).firstNotNullOfOrNull { it["inlineData"]?.jsonObject }
             ?.get("data")?.jsonPrimitive?.content
             ?: error("אין אודיו בתשובה")
         return asWav(Base64.getDecoder().decode(audio))
     }
 
-    private fun request(text: String, voice: String, delivery: String): JsonObject = buildJsonObject {
+    private fun request(model: String, text: String, voice: String, delivery: String): JsonObject = buildJsonObject {
         putJsonArray("contents") {
-            add(buildJsonObject { putJsonArray("parts") { add(buildJsonObject { put("text", ttsPrompt(text, delivery)) }) } })
+            add(buildJsonObject { putJsonArray("parts") { add(part(model, text, delivery)) } })
         }
         putJsonObject("generationConfig") {
             putJsonArray("responseModalities") { add("AUDIO") }
             putJsonObject("speechConfig") {
+                // אצל 2.5 השפה כתובה בהוראה (ttsPrompt).
+                if (model !in NOTES_IN_TEXT) put("languageCode", "he-IL")
                 putJsonObject("voiceConfig") { putJsonObject("prebuiltVoiceConfig") { put("voiceName", voice) } }
             }
         }
     }
 
     /**
-     * הוראת המשחק והטקסט בשני פרקים נפרדים, עם כותרות.
+     * המשפט, והוראת המשחק כמו שהמודל מצפה לה.
+     *
+     * 3.8 מתייחס לטקסט כתמליל מדויק: עם הכותרות של ttsPrompt הוא אמר בקול
+     * "Director's notes. Language: Hebrew…" לפני כל משפט. ההוראה — רק ב-speech_metadata.
+     */
+    private fun part(model: String, text: String, delivery: String): JsonObject = buildJsonObject {
+        if (model in NOTES_IN_TEXT) {
+            put("text", ttsPrompt(text, delivery))
+        } else {
+            put("text", text)
+            val style = oneLine(delivery)
+            if (style.isNotEmpty()) putJsonObject("speech_metadata") { put("style", style) }
+        }
+    }
+
+    /** שורה אחת, בלי כותרות משלה — כדי שלא תיפתח בטעות פרק חדש. */
+    private fun oneLine(delivery: String): String = delivery.replace(Regex("[\\r\\n#]+"), " ").trim().take(200)
+
+    /**
+     * למודלי 2.5: הוראת המשחק והטקסט בשני פרקים נפרדים, עם כותרות.
      *
      * כשהם היו צמודים ("Say this in Hebrew, cheeky:\n<טקסט>"), המודל הקריא
      * גם את ההוראה עצמה — בבדיקה מולו זה הוסיף כ-3 שניות דיבור כמעט בכל
@@ -65,8 +90,7 @@ class GeminiTextToSpeech(private val gemini: GeminiApi) : TextToSpeech {
      */
     internal fun ttsPrompt(text: String, delivery: String): String = buildString {
         append("### DIRECTOR'S NOTES\nLanguage: Hebrew.")
-        // שורה אחת, בלי כותרות משלה — כדי שלא תיפתח בטעות פרק חדש.
-        val notes = delivery.replace(Regex("[\\r\\n#]+"), " ").trim().take(200)
+        val notes = oneLine(delivery)
         if (notes.isNotEmpty()) append(" Delivery: $notes.")
         append("\n\n### TRANSCRIPT\n$text")
     }

@@ -9,12 +9,16 @@ import com.aigame.repository.AppRepository
 import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.NoSpeechToText
 import com.aigame.speech.NoTextToSpeech
+import com.aigame.speech.NoWakeWordDetector
+import com.aigame.speech.WakeWordDetector
 import com.aigame.state.AppStateManager
 import com.aigame.objects.Player
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.state.HostMemoryState
 import com.aigame.storage.DataFiles
 import com.aigame.storage.MemoryStore
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import javax.sound.sampled.AudioFileFormat
@@ -22,6 +26,7 @@ import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // ============================================================
@@ -37,6 +42,17 @@ class FakeRecognizer(private val voices: Map<Byte, FloatArray>) : SpeakerRecogni
 
 /** הקלטה מזויפת של [who], באורך [seconds] שניות (16kHz, 16 ביט). */
 fun recording(who: Int, seconds: Int = 5) = ByteArray(seconds * 32_000) { who.toByte() }
+
+/** קטע PCM של [ms] מילי-שניות (16kHz, 16 ביט), בדגימה קבועה round(rms × 32768) — ה-RMS שלו [rms]. */
+fun pcmOf(rms: Double, ms: Int = 50): ByteArray {
+    val sample = (rms * 32768).roundToInt()
+    val pcm = ByteArray(ms * 16 * 2)
+    for (i in pcm.indices step 2) {
+        pcm[i] = (sample and 0xFF).toByte()
+        pcm[i + 1] = (sample shr 8).toByte()
+    }
+    return pcm
+}
 
 /**
  * WAV אמיתי של צליל עם צלילים עיליים — כמו קול, בגובה [hz]. מתחיל ב-'R' (RIFF).
@@ -97,29 +113,43 @@ class InMemoryDataFiles(private val failWrites: Boolean = false) : DataFiles {
 val DEFAULT_WAKE = WakeSchedule(5 * 60_000L, 10 * 60_000L)
 
 /** AppRepository לבדיקות של ה-ViewModels: בלי מוח, בלי קול, הזיכרון בזיכרון. */
-/** מיקרופון מזויף: סופר הפעלות ועצירות, ומחזיר את next() כשעוצרים. level(v) — כאילו מישהו מדבר בעוצמה v. */
+/**
+ * מיקרופון מזויף: סופר הפעלות ועצירות, ומחזיר את next() כשעוצרים. audio(pcm) — קטע קול מהמכשיר;
+ * level(v) — קטע של 50ms שהעוצמה שלו (pcmLevel) יוצאת v, כאילו מישהו מדבר בעוצמה v.
+ */
 class FakeMicrophone(var available: Boolean = true, var next: () -> ByteArray? = { recording(1) }) : Microphone {
     var attempts = 0
     var starts = 0
     var stops = 0
-    private var onLevel: ((Float) -> Unit)? = null
+    private var onAudio: ((ByteArray) -> Unit)? = null
 
-    override fun start(onLevel: (Float) -> Unit): Boolean {
+    override fun start(onAudio: (ByteArray) -> Unit): Boolean {
         attempts++
         if (!available) return false
         starts++
-        this.onLevel = onLevel
+        this.onAudio = onAudio
         return true
     }
 
     override fun stop(): ByteArray? {
         stops++
-        onLevel = null
+        onAudio = null
         return next()
     }
 
-    fun level(v: Float) {
-        onLevel?.invoke(v)
+    fun audio(pcm: ByteArray) {
+        onAudio?.invoke(pcm)
+    }
+
+    /** pcmLevel הוא rms × 4 — אז הדגימה הקבועה היא round(v / 4 × 32768). */
+    fun level(v: Float) = audio(pcmOf(rms = v / 4.0))
+}
+
+/** [ms] מילי-שניות של קול מהמיקרופון, ב-RMS [rms]: קטע של 50ms כל 50ms, בזמן המדומה — כמו מכשיר אמיתי. */
+fun TestScope.sound(mic: FakeMicrophone, rms: Double, ms: Int) {
+    repeat(ms / 50) {
+        mic.audio(pcmOf(rms))
+        advanceTimeBy(50)
     }
 }
 
@@ -127,9 +157,47 @@ fun testApp(
     stateManager: AppStateManager,
     memory: MemoryStore = InMemoryMemoryStore(),
     microphone: Microphone = FakeMicrophone(),
+    wakeWord: WakeWordDetector = NoWakeWordDetector,
 ) = AppRepository(
     stateManager, false, NoSpeechToText, NoTextToSpeech, NoSpeakerRecognizer, microphone, memory, InMemoryDataFiles(), "בדיקון", FillerExamples(), DEFAULT_WAKE,
+    wakeWord,
 )
+
+/**
+ * גלאי מזויף של השם: שומע כשהבית הראשון בקטע הוא 7. סופר כמה פעמים שאלו אותו ([asked]) ואיפסו אותו ([resets]);
+ * [closed] — נסגר. [throwOnce] — הקטע הבא זורק חריגה, פעם אחת; [resetThrowsOnce] — כך גם האיפוס הבא.
+ * [isConfigured] = false — כאילו אין מודל.
+ */
+class FakeWakeWord(override val isConfigured: Boolean = true) : WakeWordDetector {
+    var asked = 0
+    var resets = 0
+    var closed = false
+    var throwOnce = false
+    var resetThrowsOnce = false
+    var closeThrows = false
+
+    override fun hears(pcm: ByteArray): Boolean {
+        asked++
+        if (throwOnce) {
+            throwOnce = false
+            throw IllegalStateException("הגלאי נפל על קטע")
+        }
+        return pcm.first() == 7.toByte()
+    }
+
+    override fun reset() {
+        resets++
+        if (resetThrowsOnce) {
+            resetThrowsOnce = false
+            throw IllegalStateException("הגלאי נפל באיפוס")
+        }
+    }
+
+    override fun close() {
+        closed = true
+        if (closeThrows) throw IllegalStateException("הגלאי נפל בסגירה")
+    }
+}
 
 /** WAV של 16kHz: [silentSeconds] שניות שקט, ואחריהן [voiceSeconds] שניות של צליל בעוצמה [amplitude] (0..1). */
 fun roomChunk(silentSeconds: Int, voiceSeconds: Double = 0.0, amplitude: Double = 0.1): ByteArray {

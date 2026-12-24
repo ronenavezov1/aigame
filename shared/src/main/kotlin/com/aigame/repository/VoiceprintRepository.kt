@@ -30,8 +30,9 @@ private const val MIN_ENROLL_BYTES = 4 * 16_000 * 2
 //    startEnrollment(שם)   המסך מבקש מהשחקן להקריא טקסט
 //    enroll(הקלטה)         ההקלטה הזו הופכת לטביעה שלו — ומוחזרת. לשחקן
 //                          היא נשמרת ב-MemoryRepository (RecordingProcess מחבר)
-//    identify(הקלטה)       מי מהרשומים הכי קרוב, אם מספיק קרוב — ואם אף
-//                          אחד, אולי בדרך השלילה (אישה/גבר, בלי טביעה)
+//    identify(הקלטה)       מי הכי קרוב, אם מספיק קרוב — גם מי שמסומן שלא פה
+//                          (אולי עכשיו הגיע), עם יתרון קטן למי שפה. אף אחד —
+//                          אולי בדרך השלילה (אישה/גבר, בלי טביעה)
 //
 //  הטביעות עצמן — בתוך השחקנים (Player.voiceprint), ב-hostMemoryState.
 // ============================================================
@@ -65,24 +66,35 @@ class VoiceprintRepository(
         return Enrolled(name, vector.toList())
     }
 
-    /** מי מדבר בהקלטה — או null אם אף אחד מהרשומים שהגיעו לא מספיק קרוב. */
+    /**
+     * מי מדבר בהקלטה — או null אם אף אחד מהרשומים לא מספיק קרוב.
+     *
+     * משווים גם למי שמסומן שלא פה: "היי, הגעתי" נאמר לפני שסימנו אותו. אבל מי שפה מקבל יתרון קטן —
+     * סביר יותר שזה הוא, וקולות רבים יותר להשוואה הם יותר טעויות.
+     */
     fun identify(wav: ByteArray): SpeakerGuess? {
-        // רק מי שהגיע: פחות קולות להשוות — פחות טעויות.
-        val here = stateManager.hostMemoryState.value.present
-        val voiceprints = here.mapNotNull { player -> player.voiceprint?.let { player.name to it } }.toMap()
-        val vector = if (voiceprints.isEmpty()) null else voiceprintOf(wav)
+        val players = stateManager.hostMemoryState.value.players.values
+        val vector = if (players.all { it.voiceprint == null }) null else voiceprintOf(wav)
 
         if (vector != null) {
-            val ranked = voiceprints.map { (name, known) -> name to similarity(vector, known) }.sortedByDescending { it.second }
-            log.info("זיהוי קול: {}", ranked.joinToString { (name, score) -> "$name ${fixed(score.toDouble(), 2)}" })
+            val candidates = players
+                .mapNotNull { p -> p.voiceprint?.let { Candidate(p.name, similarity(vector, it), p.present) } }
+                .sortedByDescending { it.score }
+            log.info("זיהוי קול: {}", candidates.joinToString { "${it.name} ${fixed(it.score.toDouble(), 2)}${if (it.here) "" else " (לא פה)"}" })
 
-            val (name, score) = ranked.first()
-            if (score >= SAME_SPEAKER) {
-                val maybe = ranked.getOrNull(1)?.takeIf { (_, second) -> score - second < CLOSE_CALL }?.first
-                return SpeakerGuess(name, score, maybe)
-            }
+            val best = candidates.filter { it.score >= SAME_SPEAKER }.maxByOrNull { it.score + if (it.here) CLOSE_CALL else 0f }
+            if (best != null) return SpeakerGuess(best.name, best.score, maybe = candidates.firstOrNull { it.mightBeInsteadOf(best) }?.name)
         }
-        return byElimination(wav, here.filter { it.name !in voiceprints })
+        return byElimination(wav, players.filter { it.present && it.voiceprint == null })
+    }
+
+    private class Candidate(val name: String, val score: Float, val here: Boolean) {
+        /** קרוב מדי אל [best] — אולי זה בכלל הוא. מי שלא פה, מול מי שפה — רק אם הוא דומה יותר ממנו. */
+        fun mightBeInsteadOf(best: Candidate): Boolean = when {
+            this === best -> false
+            best.here && !here -> score > best.score
+            else -> best.score - score < CLOSE_CALL
+        }
     }
 
     /**

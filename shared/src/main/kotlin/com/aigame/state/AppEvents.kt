@@ -1,6 +1,7 @@
 package com.aigame.state
 
 import com.aigame.objects.HostEvent
+import com.aigame.objects.MicAudio
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,6 +24,15 @@ interface AppEventFlows {
 
     /** חתיכה של החדר (WAV) — עד דקה. RoomProcess מסנן ומתמלל. */
     val roomRecordings: SharedFlow<ByteArray>
+
+    /**
+     * כל קטע (50ms) בזמן חתיכה של החדר או הקשבה לתשובה, מיד כשהוקלט — לזיהוי השם, ולמתי סיימו לענות.
+     * בזמן הכפתור לא יוצא כלום.
+     */
+    val micAudio: SharedFlow<MicAudio>
+
+    /** ההקשבה לתשובה נגמרה עם הקלטה (WAV) — בלי כפתור. RecordingProcess הופך אותה למי אמר ומה. */
+    val answerRecordings: SharedFlow<ByteArray>
 }
 
 class AppEvents : AppEventFlows {
@@ -30,7 +40,8 @@ class AppEvents : AppEventFlows {
     private val _hostEvents = MutableSharedFlow<HostEvent>(
         replay = 0, // אירוע שעבר לא מעניין מי שרק עכשיו התחיל להאזין
         extraBufferCapacity = 50, // אורחים מדברים גם כשהמארח עוד עונה — האירועים מחכים בתור
-        onBufferOverflow = BufferOverflow.DROP_OLDEST, // אם בכל זאת התמלא, הישן ביותר נזרק
+        // אם בכל זאת התמלא, הישן ביותר נזרק. Called או NobodyAnswered שנזרקו — הקריאה מחכה לרשת הביטחון (2 דקות).
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     override val hostEvents: SharedFlow<HostEvent> = _hostEvents.asSharedFlow()
 
@@ -59,5 +70,29 @@ class AppEvents : AppEventFlows {
 
     fun addRoomRecording(wav: ByteArray) {
         _roomRecordings.tryEmit(wav)
+    }
+
+    private val _micAudio = MutableSharedFlow<MicAudio>(
+        replay = 0, // קטע שעבר לא מעניין מי שרק עכשיו התחיל להאזין — הזיהוי חי בהווה
+        extraBufferCapacity = 100, // 20 קטעים בשנייה — כ-5 שניות
+        // אם בכל זאת התמלא: מותר לאבד — משמש רק לזיהוי, וההקלטה עצמה נאספת במכשיר ושלמה. במקרה הגרוע
+        // פספוס של השם. לחכות (SUSPEND) היה מעכב את התהליכון של המיקרופון — ומאבד קול לכולם.
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    override val micAudio: SharedFlow<MicAudio> = _micAudio.asSharedFlow()
+
+    fun addMicAudio(audio: MicAudio) {
+        _micAudio.tryEmit(audio)
+    }
+
+    private val _answerRecordings = MutableSharedFlow<ByteArray>(
+        replay = 0, // הקלטה ישנה לא מעניינת מי שרק עכשיו התחיל להאזין
+        extraBufferCapacity = 10, // קריאה אחת בכל פעם — בפועל מחכה לכל היותר אחת
+        onBufferOverflow = BufferOverflow.DROP_OLDEST, // אם בכל זאת התמלא, הישנה ממילא כבר לא רלוונטית — כמו recordings
+    )
+    override val answerRecordings: SharedFlow<ByteArray> = _answerRecordings.asSharedFlow()
+
+    fun addAnswerRecording(wav: ByteArray) {
+        _answerRecordings.tryEmit(wav)
     }
 }

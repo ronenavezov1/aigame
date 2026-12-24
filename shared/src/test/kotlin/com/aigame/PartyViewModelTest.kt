@@ -1,6 +1,8 @@
 package com.aigame
 
 import com.aigame.state.AppStateManager
+import com.aigame.state.Call
+import com.aigame.state.CallStage
 import com.aigame.state.EnvironmentState
 import com.aigame.state.HostState
 import com.aigame.state.MicrophoneState
@@ -61,6 +63,13 @@ class PartyViewModelTest {
         assertEquals(FaceMode.LISTENING, ui(HostState(phase = Phase.SPEAKING), MicrophoneState(isListening = true)).face.mode)
     }
 
+    /** קראו לו בשם, הוא אמר "מה?" ועכשיו מקשיב לתשובה — בלי כפתור, אבל אותו פרצוף. */
+    @Test
+    fun `listening for an answer shows the listening face`() {
+        val listening = HostState(phase = Phase.AWAKE, call = Call(at = 1, stage = CallStage.LISTENING))
+        assertEquals(FaceMode.LISTENING, ui(listening, MicrophoneState(isAnswering = true)).face.mode)
+    }
+
     @Test
     fun `there is something to say only while the host is speaking`() {
         val hello = Utterance("שלום", audio = null)
@@ -101,6 +110,42 @@ class PartyViewModelTest {
 
         assertTrue("'ערב'" in notice, notice)
         assertFalse("F1" in notice, notice)
+    }
+
+    /**
+     * אין גלאי של השם (אין מודל, או שלא עלה) — קוראים לו בשם ולא קורה כלום. ההודעה אומרת למה, אבל רק כשההקשבה
+     * לחדר פועלת: כשהיא כבויה אף אחד לא מצפה שישמע, והשורה לא צריכה לשבת על הפרצוף כל הערב.
+     */
+    @Test
+    fun `without a name detector - the notice says so while the room is listened to`() {
+        fun notice(isWakeWordConfigured: Boolean, roomListening: Boolean) = toPartyUi(
+            HostState(), MicrophoneState(), EnvironmentState(isWakeWordConfigured = isWakeWordConfigured), VoiceprintState(), "בדיקון",
+            roomListening,
+        ).notice
+
+        assertEquals("אין גלאי של השם — לא שומע כשקוראים לו", notice(isWakeWordConfigured = false, roomListening = true))
+        assertNull(notice(isWakeWordConfigured = false, roomListening = false))
+        assertNull(notice(isWakeWordConfigured = true, roomListening = true))
+    }
+
+    /** מה שהאפליקציה העבירה ל-AppRepository מגיע להודעה, ועוקב אחרי המתג של החדר. */
+    @Test
+    fun `the detector the app passed reaches the notice`() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
+        val withoutDetector = testApp(AppStateManager())
+        val withDetector = testApp(AppStateManager(), wakeWord = FakeWakeWord())
+        val without = PartyViewModel(withoutDetector, scope)
+        val with = PartyViewModel(withDetector, scope)
+        runCurrent()
+
+        assertTrue("אין גלאי של השם" in without.state.value.notice.orEmpty(), without.state.value.notice)
+        assertFalse("אין גלאי של השם" in with.state.value.notice.orEmpty(), with.state.value.notice)
+
+        withoutDetector.memory.setRoomListening(false)
+        runCurrent()
+        assertFalse("אין גלאי של השם" in without.state.value.notice.orEmpty(), without.state.value.notice)
+        without.close()
+        with.close()
     }
 
     @Test

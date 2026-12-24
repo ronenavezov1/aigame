@@ -4,6 +4,7 @@ import com.aigame.objects.WakeSchedule
 import com.aigame.repository.HostRepository
 import com.aigame.repository.MemoryRepository
 import com.aigame.state.AppStates
+import com.aigame.state.HostState
 import com.aigame.state.Phase
 import com.aigame.util.clockText
 import kotlinx.coroutines.CoroutineScope
@@ -20,15 +21,18 @@ private val log = LoggerFactory.getLogger("WakeUpProcess")
 // מינימום המתנה: אם המחשב היה כבוי והמועד עבר, לא קופצים ברגע שהחלון נפתח.
 private const val GRACE_MS = 10_000L
 
+// ישן, ואין קריאה. "ישן" לבד לא מספיק: מהשם ועד שהוא קם (התור של HostProcess) הוא עוד נראה ישן.
+private val HostState.isAsleep get() = phase == Phase.SLEEPING && call == null
+
 // הטווח שממנו מוגרל הזמן עד ההתעוררות הבאה.
 
 // ============================================================
 //  השעון המעורר: כל 5–10 דקות, בלי קשר לשיחות. הטווח — מה שנשמר בפאנל
 //  הפיתוח, ואם לא נשמר, מההגדרות (.env). טווח חדש מגריל מחדש מיד.
 //
-//  שיחה לא מאפסת את הספירה. כשהזמן מגיע ומישהו באמצע שיחה איתו —
-//  מחכים שהשיחה תיגמר והוא יירדם (כמה שניות של שקט), ורק אז קם.
-//  ככה הוא קם בקצב קבוע, ואף פעם לא קוטע מישהו באמצע.
+//  שיחה לא מאפסת את הספירה. כשהזמן מגיע ומישהו באמצע שיחה איתו, או
+//  שקראו לו בשם — מחכים שהשיחה (או הקריאה) תיגמר והוא יירדם (כמה שניות
+//  של שקט), ורק אז קם. ככה הוא קם בקצב קבוע, ואף פעם לא קוטע מישהו באמצע.
 //
 //  המועד שמור בזיכרון (party.json): אחרי הפעלה מחדש ממשיכים ממנו.
 // ============================================================
@@ -60,9 +64,9 @@ class WakeUpProcess(
                 at = moved.clock.nextWakeAt ?: schedule()
                 continue
             }
-            // הזמן הגיע. מדברים איתו עכשיו? מחכים שיסיים ויירדם — לא קם באמצע שיחה.
-            if (states.hostState.value.phase != Phase.SLEEPING) log.info("הזמן הגיע — מחכה שהשיחה תיגמר")
-            states.hostState.first { it.phase == Phase.SLEEPING }
+            // הזמן הגיע. מדברים איתו עכשיו, או שקראו לו בשם? מחכים שיסיים ויירדם — לא קם באמצע שיחה.
+            if (!states.hostState.value.isAsleep) log.info("הזמן הגיע — מחכה שהשיחה תיגמר")
+            states.hostState.first { it.isAsleep }
             log.info("הזמן הגיע — קם מעצמו")
             // הבאה נקבעת מעכשיו. שיחות לא יזיזו אותה.
             at = schedule()

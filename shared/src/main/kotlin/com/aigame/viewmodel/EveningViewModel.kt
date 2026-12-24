@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.stateIn
 // ============================================================
 
 data class EveningUi(
-    /** מי הגיע הערב. */
+    /** מי נמצא פה עכשיו. */
     val present: List<String> = emptyList(),
     /** השורות האחרונות בשיחה: "מי: מה". */
     val recent: List<String> = emptyList(),

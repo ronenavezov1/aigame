@@ -16,7 +16,8 @@ private val log = LoggerFactory.getLogger("ExamplesStorage")
 //
 //      task-examples.json    משימות לדוגמה
 //      style-examples.json   משפטים וסלנג באופי שלו (השם שלו קבוע בקוד: HOST_NAME)
-//      filler-examples.json  משפטי ההמתנה ("רגע, אני חושב", "לא הבנתי"), והקול שלהם
+//      filler-examples.json  משפטי ההמתנה ("רגע, אני חושב", "לא הבנתי"), מה הוא אומר כשקוראים לו
+//                            בשם ("מה אתה רוצה??"), והקול שלהם
 //
 //  נקראים פעם אחת בהדלקה. קובץ חסר או פגום — בלי הדוגמאות שבו,
 //  והסוכן מסתדר בלעדיהן (ExamplesStorageTest יתפוס את זה קודם).
@@ -44,6 +45,9 @@ object ExamplesStorage {
             fillers = fillers.copy(
                 thinking = fillers.thinking.filter { it.isNotBlank() },
                 misheard = fillers.misheard.filter { it.isNotBlank() },
+                called = fillers.called.filter { it.isNotBlank() },
+                calledAwake = fillers.calledAwake.filter { it.isNotBlank() },
+                nobodyAnswered = fillers.nobodyAnswered.filter { it.isNotBlank() },
                 voice = fillers.voice.trim(),
                 delivery = fillers.delivery.trim(),
             ),

@@ -121,7 +121,7 @@ class GeminiApiTest {
 }
 
 /** שרת HTTP אמיתי על פורט פנוי. כל בקשה רצה ב-thread משלה, כדי ששרת שלא עונה לא יתקע את הסגירה. */
-private class FakeGemini(handle: (HttpExchange) -> Unit) : AutoCloseable {
+internal class FakeGemini(handle: (HttpExchange) -> Unit) : AutoCloseable {
     private val threads = Executors.newCachedThreadPool()
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = threads
@@ -137,7 +137,7 @@ private class FakeGemini(handle: (HttpExchange) -> Unit) : AutoCloseable {
     }
 }
 
-private fun HttpExchange.reply(status: Int, body: String) {
+internal fun HttpExchange.reply(status: Int, body: String) {
     val bytes = body.encodeToByteArray()
     sendResponseHeaders(status, bytes.size.toLong())
     responseBody.write(bytes)

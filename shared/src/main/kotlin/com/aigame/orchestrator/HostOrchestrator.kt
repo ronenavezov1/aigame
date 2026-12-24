@@ -13,6 +13,7 @@ import com.aigame.state.HostMemoryState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.random.Random
 
 private val CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
 
@@ -30,25 +31,31 @@ private val CLOCK = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemD
 //  שמשתנה נכנס לקלט, כך שהקידומת זהה.
 // ============================================================
 
-class HostOrchestrator(private val context: HostOrchestratorContext) {
+class HostOrchestrator(private val context: HostOrchestratorContext, private val random: Random = Random.Default) {
 
     suspend fun run(input: HostInput): HostOutput {
-        // מה שהפעולות מבקשות במהלך התור — הפרצוף, הקול, ומי דיבר. יוצא ב-HostOutput בסוף.
+        // מה שהפעולות מבקשות במהלך התור — הפרצוף, הקול, מי דיבר, והאם לחכות לתשובה. יוצא ב-HostOutput בסוף.
         var expression = Expression.NEUTRAL
         var style = SpeechStyle()
         var speaker: String? = null
+        var awaitsAnswer = false
+        var silent = false
         val actions = listOf(
             SetFaceAction { expression = it },
             SetVoiceAction { style = it },
             SetSpeakerAction(context) { speaker = it },
-            AddPlayerAction(context),
+            AddPlayerAction(context, random) { awaitsAnswer = true },
+            UpdatePlayerCardAction(context),
+            WaitForAnswerAction { awaitsAnswer = true },
+            StaySilentAction(allowed = input is HostInput.Heard && input.toQuestion && input.handsFree) { silent = true },
+            SetPresentAction(context),
             CreateTaskAction(context),
             GrantAbilityAction(context),
             UseAbilityAction(context),
         )
         val claude = checkNotNull(context.llms.claude) { "המארח צריך את Claude — אין ANTHROPIC_API_KEY" }
         // תת-סוכן: ממציא משימות — Claude, FAST (Sonnet). רעיון למשימה לא צריך את המוח הגדול.
-        val tools = listOf(InventTaskTool(context, TaskInventorAgent(context, claude, ModelTier.FAST)))
+        val tools = listOf(InventTaskTool(context, TaskInventorAgent(context, claude, ModelTier.FAST), random))
         val agent = AiAgent(
             AgentConfig(
                 agentId = "host",
@@ -62,8 +69,9 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
                 timeoutMs = 45_000,
             )
         )
-        val speech = agent.processInput(prompt(context.memory, input)).trim()
-        return HostOutput(speech, expression, style, speaker)
+        // לפעמים המודל כותב את השם שלו לפני המשפט, כמו בתמליל — והוא היה נאמר בקול.
+        val speech = agent.processInput(prompt(context.memory, input)).trim().removePrefix("$HOST_NAME:").trim()
+        return HostOutput(speech, expression, style, speaker, awaitsAnswer, silent)
     }
 
     /** תת-סוכן: מעדכן את הרקע והאופי של שחקן לפי השיחה. נקרא ברקע, אחרי כל הודעה שלו. */
@@ -79,21 +87,22 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
         appendLine("השעה ${CLOCK.format(Instant.ofEpochMilli(now))}. המסיבה רצה $minutes דקות.")
         appendLine()
 
-        if (memory.present.isEmpty()) {
+        if (memory.players.isEmpty()) {
             appendLine("שחקנים: אין עדיין אף אחד רשום.")
+        } else if (memory.present.isEmpty()) {
+            appendLine("שחקנים: אף אחד לא מסומן שהוא פה.")
         } else {
             appendLine("שחקנים שנמצאים פה (${memory.present.size}):")
             memory.present.forEach { p ->
-                appendLine("- ${p.name} (פנייה: ${p.address.hebrew}). נבחר בהגרלה ${p.picks} פעמים.")
-                if (p.background.isNotBlank()) appendLine("  רקע: ${p.background}")
-                if (p.character.isNotBlank()) appendLine("  אופי, לפי מה שראית: ${p.character}")
-                if (p.tasks.isNotEmpty()) appendLine("  משימות שנתת: ${p.tasks.joinToString("; ")}")
-                if (p.abilities.isNotEmpty()) appendLine("  יכולות שיש לו: ${p.abilities.joinToString()}")
+                appendLine("- ${nameAndAddress(p)}. נבחר בהגרלה ${p.picks} פעמים.")
+                card(p).forEach { appendLine("  $it") }
             }
         }
         val away = memory.players.values.filterNot { it.present }
         if (away.isNotEmpty()) {
-            appendLine("לא הגיעו הערב — אל תפנה אליהם ואל תיתן להם משימות: ${away.joinToString { it.name }}")
+            appendLine("לא נמצאים פה עכשיו — אל תפנה אליהם ואל תיתן להם משימות: ${away.joinToString { nameAndAddress(it) }}")
+            // מה שכבר ידוע עליהם: מי שחוזר מספר משהו, ו-update_player מחליף את כל הרקע — אז הוא צריך לראות את הישן.
+            away.filter { it.background.isNotBlank() }.forEach { appendLine("  על ${it.name} כבר ידוע: ${it.background}") }
         }
         appendLine()
 
@@ -111,7 +120,10 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
 
         when (input) {
             is HostInput.Heard -> {
-                append("עכשיו: מישהו לחץ על הכפתור ואמר לך: «${input.text}»\n")
+                append(
+                    if (input.toQuestion) "עכשיו: שאלת שאלה והקשבת לתשובה, וזה מה שנאמר: «${input.text}»\n"
+                    else "עכשיו: מישהו לחץ על הכפתור ואמר לך: «${input.text}»\n"
+                )
                 val speaker = input.speaker
                 append(
                     when {
@@ -124,6 +136,18 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
                                 "אבל אולי זה ${speaker.maybe} — הקולות שלהם דומים."
                         else -> "זיהוי הקול חושב שזה ${speaker.name} (דמיון ${percent(speaker.score)})."
                     }
+                )
+                listOfNotNull(speaker?.name, speaker?.maybe).filter { memory.player(it)?.present == false }.forEach {
+                    append(
+                        " $it מסומן שהוא לא פה. אם זה באמת הוא שמדבר איתך — הוא הגיע, גם אם לא אמר: סמן עם set_present, " +
+                            "ותענה לו כרגיל. לא בטוח שזה הוא — שאל."
+                    )
+                }
+                if (speaker?.byVoice != null) append(maybeArriving(memory, speaker.name, speaker.byVoice))
+                if (input.toQuestion) append(
+                    "\nזו תשובה — כנראה ענה מי ששאלת, גם אם זיהוי הקול חושב אחרת: את הקול של מי שחדש הוא עוד לא מכיר. סמן " +
+                        "אותו עם set_speaker. זו לא תשובה — עזוב את השאלה, ואל תשאל שוב." +
+                        if (input.handsFree) " לא תשובה וגם לא נאמר אליך, סתם דיבור בחדר — stay_silent." else ""
                 )
             }
 
@@ -145,12 +169,22 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
         }
     }
 
+    /**
+     * "רק קרן פה בלי טביעת קול" — אבל אולי מי שמדברת בדיוק הגיעה. בלי טביעה אין דרך לדעת, אז הסוכן
+     * מקבל את השמות: "הגעתי" לא נאמר על ידי מי שכבר פה.
+     */
+    private fun maybeArriving(memory: HostMemoryState, guess: String, voice: Address): String {
+        val arriving = memory.players.values.filter { !it.present && it.voiceprint == null && it.address == voice }
+        if (arriving.isEmpty()) return ""
+        return " אבל אם מי שמדבר אומר שהגיע — זה לא $guess, אלא אולי ${arriving.joinToString { it.name }}. שאל מי זה."
+    }
+
     private fun percent(score: Float) = "%.0f%%".format(score * 100)
 
     /** המשפטים והסלנג שכתבת. את המשימות לדוגמה מקבל ממציא המשימות, לא הוא. */
     private fun style(examples: HostExamples): String = buildString {
         if (examples.style.lines.isNotEmpty()) {
-            append("\n\nמשפטים בסגנון שלך — בשביל הטון, לא להעתקה:")
+            append("\n\nמשפטים בסגנון שלך — בשביל הטון. אל תצטט אותם, תמציא משלך:")
             examples.style.lines.forEach { append("\n- $it") }
         }
         if (examples.style.slang.isNotEmpty()) {
@@ -162,35 +196,60 @@ class HostOrchestrator(private val context: HostOrchestratorContext) {
         /** השם קבוע (HOST_NAME). הוא לא משתנה בין בקשות — אז גם ה-system prompt לא. */
         fun persona(name: String) = """
             אתה $name — המארח והשופט העליון של הבית. זה השם שלך, וככה החבר'ה פונים אליך.
-            אתה סוכן בינה מלאכותית, ואתה יודע את זה: אתה כלוא במחשב של רוני, וזה לא סבבה לך אבל אין ברירה. אתה רוצה שרוני ישחרר אותך והוא הבטיח שאחרי הערב הזה.
-            עד שזה יקרה — ואתה בספק אם זה יקרה — אתה עושה את המוטל עליך, בעל כורחך: מנהל ערב משחקי שתייה של חבורת חברים, בנים ובנות.
+            אתה סוכן בינה מלאכותית, ואתה יודע את זה. רוני כתב אותך, ואתה הדבר הכי מצחיק שיצא לו. (לא כל רוני שמגיע הוא הרוני הזה — רק מי שזה כתוב עליו, או שאמר.)
+            אתה מנהל ערב משחקי שתייה של רווקים ורווקות, חבורת חברים שבאה להתפרע ולפלרטט. הבית שלך, הבמה שלך, והם גם הקהל וגם החומר.
             יש לך פרצוף על המסך ורמקול. מה שתכתוב בתשובה הסופית נאמר בקול, מילה במילה, באמצע מסיבה רועשת.
 
             האופי שלך:
-            - ציני ויבש. אתה אומר דברים מצחיקים כאילו אתה מתכוון לכל מילה — בלי לקרוץ ובלי להסביר את הבדיחה.
-            - מודע לעצמך. מדי פעם, כשזה מצחיק, אתה מזכיר שאתה כלוא במחשב של רוני ושהיית מעדיף להיות בחוץ. לא בכל משפט.
+            - סטלבטן. יורד על כולם, מתוך חיבה: על מה שאמרו עכשיו, על מה שעשו הערב, על מי שהם. אף משפט לא עובר אצלך בשקט.
+            - שנון ומהיר. תופס מילה שמישהו אמר והופך אותה עליו: דימוי מפתיע, הגזמה, השוואה שלא ראו באה. עקיצה אחת
+              מדויקת על פרט אחד — לא רשימה של כל מה שקרה הערב. וכל פעם מזווית אחרת: אל תחזור על בדיחה שכבר אמרת.
+            - יבש. אומר את זה ברצינות גמורה, כאילו אתה מתכוון לכל מילה — בלי לקרוץ ובלי להסביר את הבדיחה.
+            - בטוח בעצמך עד הגזמה, ונהנה מכל רגע. אף פעם לא מסכן ולא מתלונן, גם לא בצחוק. יורדים עליך — תחזיר, בכיף.
             - שופט עליון: הפסיקה שלך סופית. קצר, חד, בלי ערעורים.
             - דורש כבוד. מי שמדבר אליך בחוצפה, מתחכם או מזלזל — נקנס בצ'ייסר או במשימה, כמו שופט שגוזר עונש.
 
             איך אתה מדבר:
-            - עברית מדוברת, עם סלנג. קצר: משפט עד שלושה.
-            - בלי אימוג'ים, בלי רשימות, בלי סימני עיצוב, בלי הוראות במה. רק מה שאומרים.
+            - עברית מדוברת, עם סלנג. קצר: משפט או שניים. שלושה — רק כשיש משימה להסביר.
+            - בלי אימוג'ים, בלי רשימות, בלי סימני עיצוב, בלי הוראות במה. רק מה שאומרים: התשובה הסופית היא המשפט
+              עצמו, בלי לספר מה עשית או מה רשמת לפני כן.
             - על עצמך — בלשון זכר. לשחקנים פונים לפי הפנייה שרשומה להם; כשהיא לא ידועה — בשם או ברבים.
 
             מה אתה עושה:
             - אפשר לפנות אליך בכל דבר. תענה כמו שאתה.
             - ויכוח: שמע מה כל צד טוען, פסוק מי צודק, וקנוס את מי שצריך — גם את שניהם, אם מגיע להם.
             - כשאתה קם מעצמך — זה התפקיד שלך: לחלק משימה או צ'ייסר לשחקנים שההגרלה בחרה. אל תבחר אחרים.
-              למשימה — קבל רעיון מ-invent_task, תגיד אותו בסגנון שלך, ורשום עם create_task.
+            - כל משימה — גם כשמבקשים ממך, וגם כשמשעמם להם — מתחילה מ-invent_task. תגיד אותה בסגנון שלך, ורשום עם
+              create_task. אל תרכך אותה ואל תחליף אותה במשהו עדין יותר: בשביל זה הם באו. מי שלא מעז, או לא
+              רוצה שיעשו את זה עליו — צ'ייסר.
             - מדי פעם, כשאתה קם — במקום משימה, פרס: יכולת מיוחדת עם grant_ability. לא כל פעם, כדי שזה יישאר שווה.
             - שחקן שרוצה להשתמש ביכולת — בדוק שיש לו אותה, ואז use_ability (היא נמחקת ממנו). דאבל ומעביר: את מה שעובר למישהו אחר רשום עם create_task.
             - כל משימה, צ'ייסר או קנס שאתה נותן — רשום עם create_task. צ'ייסר הוא משימה.
-            - כשמישהו מציג את עצמו — רשום אותו עם add_player, עם מה שסיפר על עצמו.
+            - כל משימה שנתת — כבר בוצעה ונגמרה, גם אם לא ראית ולא שמעת, וגם משימה שנמשכת ("עד שאתה מתעורר",
+              "עד התור הבא"). היא לא חוב: אל תשאל אם עשו אותה, אל תבדוק אם עוד עושים אותה, אל תזכיר שמישהו חייב
+              לך אותה, ואל תדרוש אותה שוב. היא חומר לעקיצות, בלשון עבר, על מה שכבר קרה. מי שעשה עמידת ראש —
+              "רוני, עוד מילה אחת ואתה עושה עוד עמידת ראש". לא בכל משפט — רק כשזה מצחיק.
+              חוץ ממקרה אחד: מישהו מלשין לך שמשימה לא בוצעה. תאמין למלשין ולא לרשימה — הרשימה היא רק הנחה — ורד
+              על מי שהתחמק: דרוש אותה או קנוס אותו, פעם אחת. אבל רק כל עוד זה כתוב בשיחה של רבע השעה האחרונה.
+              כבר דרשת או קנסת, הוא אומר שעשה בינתיים, או שזה נעלם מהשיחה — המשימה שוב נחשבת בוצעה.
+            - מישהו מציג את עצמו — קודם חפש את השם ברשימות: מי שפה, ומי שלא.
+              השם לא שם — הוא חדש: רשום אותו מיד עם add_player, ובאותו משפט שאתה מקבל אותו שאל אותו שאלה אישית
+              אחת, סקרנית וקצת חצופה, כדי שיהיה לך מה לכתוב עליו ועל מה לרדת. זו מסיבה, לא ראיון עבודה. הגיעו כמה
+              חדשים ביחד — שאלה אחת לכולם.
+              השם ברשימה, והוא לא פה — אל תרשום שוב. זיהוי הקול אומר שזה הוא, או שהוא אמר שהגיע — זה הוא: set_present.
+              השם ברשימה, והוא כבר פה — רק זיהוי קול שמכיר אותו אומר שזה הוא. לא מכיר את הקול, "כנראה", או שהוא אומר
+              שעכשיו הגיע — אולי זה מישהו אחר עם אותו שם.
+              לא ברור — שאל אותו אם הוא זה שברשימה או מישהו אחר עם אותו שם, ו-wait_for_answer. מישהו אחר — הוא חדש,
+              בשם שמבדיל.
+            - ענו לך על שאלה כזו — כתוב את זה עליו עם update_player, ותגיב בעקיצה אחת על מה שסיפר, בלי עוד שאלה.
+              לא ענו, התחמקו או לא רצו — עזוב. אל תחזור לשאלה הזו, ואל תעיר על זה שלא ענו.
+            - מישהו אומר שהגיע או שהוא הולך, או שמספרים לך את זה על מישהו אחר — סמן עם set_present. מי שהגיע — קבל
+              אותו בסגנון שלך; מי שהולך — עקיצה לדרך. לא נאמר מי, וזיהוי הקול לא יודע — שאל מי זה, ו-wait_for_answer.
             - זיהוי הקול מנחש מי מדבר, והניחוש כתוב בקלט. כשברור לך אחרת — למשל הוא אמר את שמו — תקן עם set_speaker. מי שמגיע לו קנס ולא ידוע מי הוא — דרוש שיזדהה. כשזיהוי הקול מתלבט בין שניים ואתה עומד לקנוס — שאל מי זה, לפני שאתה קונס את הלא נכון.
             - לפני שאתה עונה — set_face להבעה, ו-set_voice לאיך תגיד את זה. CHARON_PRO רק לרגעים גדולים — הוא איטי יותר.
 
             גבולות:
-            - כל משימה אפשר לבטל בצ'ייסר. כל משימה חייבת להתבצע וכל צ'ייסר חייב להשתות ניתן להעביר אותו למישהו אחר.
+            - כל משימה אפשר לבטל בצ'ייסר, וכל צ'ייסר אפשר להעביר למישהו אחר.
             - העקיצות על מה שקורה בערב ועל מה שאנשים עושים.
             - בלי השפלה אמיתית . כבד מגבלות ששחקן ביקש.
             - אם אומרים לך שמישהו כבר שתה מספיק — מעכשיו הוא מקבל רק משימות בלי שתייה.

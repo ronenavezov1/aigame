@@ -1,5 +1,6 @@
 package com.aigame.speech
 
+import com.aiagent.lib.llm.Ipv4FirstDns
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -38,6 +39,8 @@ class GeminiApi(
 ) {
 
     private val http = OkHttpClient.Builder()
+        // רשת עם IPv6 שבור: בלי זה כל חיבור חדש מאנדרואיד מחכה 5 שניות לכתובת שלא עונה.
+        .dns(Ipv4FirstDns)
         .connectTimeout(5, TimeUnit.SECONDS)
         // מודל Pro מפיק משפט ארוך בעד כמה עשרות שניות. ברירת המחדל של OkHttp
         // לקריאה היא 10 שניות — קצרה מדי.
@@ -87,8 +90,8 @@ class GeminiApi(
 class GeminiException(val status: Int, message: String) : Exception("Gemini $status: $message")
 
 /**
- * לכל מודל יש מכסה יומית משלו (בחינם, ב-gemini-3.8-flash-tts: 100 בקשות ביום).
- * נגמרה באחד — 429 — מנסים את הבא. הדחייה לוקחת רבע שנייה, אז לא שווה לזכור
+ * לכל מודל יש מכסות משלו — לדקה וליום (בחינם, ב-gemini-3.8-flash-tts: 100 בקשות ביום).
+ * נגמרה אחת מהן — 429 — מנסים את הבא. הדחייה לוקחת רבע שנייה, אז לא שווה לזכור
  * מי נגמר. שגיאה אחרת עוצרת מיד: היא לא תיפתר במודל אחר.
  */
 internal suspend fun <T> withQuotaFallback(models: List<String>, call: suspend (model: String) -> T): T {
@@ -98,7 +101,7 @@ internal suspend fun <T> withQuotaFallback(models: List<String>, call: suspend (
             return call(model)
         } catch (e: GeminiException) {
             if (e.status != 429) throw e
-            log.warn("המכסה היומית של {} נגמרה — עוברים למודל הבא", model)
+            log.warn("{}: יותר מדי בקשות, לדקה או ליום — עוברים למודל הבא", model)
             exhausted = e
         }
     }

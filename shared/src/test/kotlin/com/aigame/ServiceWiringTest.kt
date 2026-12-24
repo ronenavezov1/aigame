@@ -5,6 +5,7 @@ import com.aigame.objects.HOST_NAME
 import com.aigame.objects.WakeSchedule
 import com.aigame.speech.NoSpeakerRecognizer
 import com.aigame.speech.NoTextToSpeech
+import com.aigame.speech.NoWakeWordDetector
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +21,7 @@ class ServiceWiringTest {
 
     @Test
     fun `no keys - no brain, no ears, no voice`() {
-        val services = ServiceWiring.build(nothing, createTempDirectory("wiring"), NoSpeakerRecognizer)
+        val services = ServiceWiring.build(nothing, createTempDirectory("wiring"), NoSpeakerRecognizer, NoWakeWordDetector)
 
         assertFalse(services.isBrainConfigured)
         assertFalse(services.stt.isConfigured)
@@ -69,9 +70,29 @@ class ServiceWiringTest {
         assertEquals(WakeSchedule(7 * 60_000, 7 * 60_000), ServiceWiring.wakeSchedule(upsideDown::get))
     }
 
+    /** הגלאי של השם תלוי בפלטפורמה: אפליקציה בלי מודל מעבירה NoWakeWordDetector — ואף אחד לא מקשיב לשם. */
+    @Test
+    fun `without a detector - nothing listens for his name`() {
+        val services = ServiceWiring.build(nothing, createTempDirectory("wiring"), NoSpeakerRecognizer, NoWakeWordDetector)
+
+        assertSame(NoWakeWordDetector, services.wakeWord)
+        assertFalse(services.wakeWord.isConfigured)
+        assertFalse(services.wakeWord.hears(ByteArray(1_600) { 7 }))
+    }
+
+    /** מה שהאפליקציה בנתה — הוא שמגיע ל-AppRepository: בלי ברירת מחדל בדרך, ובלי להחליף אותו. */
+    @Test
+    fun `the detector the app built is the one the services carry`() {
+        val detector = FakeWakeWord()
+
+        val services = ServiceWiring.build(nothing, createTempDirectory("wiring"), NoSpeakerRecognizer, detector)
+
+        assertSame(detector, services.wakeWord)
+    }
+
     @Test
     fun `the host's name is fixed - ג'ימיקלוד`() {
-        val services = ServiceWiring.build(nothing, createTempDirectory("wiring"), NoSpeakerRecognizer)
+        val services = ServiceWiring.build(nothing, createTempDirectory("wiring"), NoSpeakerRecognizer, NoWakeWordDetector)
 
         assertEquals("ג'ימיקלוד", HOST_NAME)
         assertEquals(HOST_NAME, services.hostName)

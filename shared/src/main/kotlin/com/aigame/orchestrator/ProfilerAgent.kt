@@ -38,7 +38,7 @@ internal class ProfilerAgent(
                 llmClient = llm,
                 tier = tier,
                 systemPrompt = PROMPT,
-                actions = listOf(UpdateProfileAction(context, player.name)).associateBy { it.name },
+                actions = listOf(UpdateProfileAction(context, player)).associateBy { it.name },
                 timeoutMs = 60_000,
                 maxDepth = 3,
             )
@@ -67,13 +67,20 @@ internal class ProfilerAgent(
             - רקע: עובדות עליו שכדאי לזכור — עבודה, גיל, קשרים, מה הוא אוהב. עד שלושה משפטים קצרים, בלי שעות
               ובלי תיאור של כל מה שקרה הערב. כל מה שחשוב, לא רק החדש.
             - אופי: איך הוא מתנהג — למשל תחרותי, ביישן, מתחכם, ליצן, רגיש. עד עשר מילים.
+            הלשנות על משימות — אל תכתוב בכלל: לא שהוא לא ביצע, לא שהלשינו עליו, ולא שהוא הלשין על מישהו.
+            זה נשכח אחרי רבע שעה, והכרטיס נשאר.
             רק ממה שנאמר — אל תמציא. אם לא למדת עליו שום דבר חדש, אל תעדכן, וענה "אין חדש".
         """.trimIndent()
     }
 }
 
 /** הכרטיס של שחקן אחד — רק שלו: השם קבוע מראש, והתת-סוכן לא יכול לגעת באחרים. */
-private class UpdateProfileAction(private val context: HostOrchestratorContext, private val player: String) : Action {
+private class UpdateProfileAction(private val context: HostOrchestratorContext, player: Player) : Action {
+
+    private val player = player.name
+
+    // הרקע שהתת-סוכן ראה. הוא רץ ברקע, ובינתיים המארח יכול לכתוב שם את מה שהשחקן ענה לו.
+    private var seen = player.background
 
     override val name = "update_profile"
 
@@ -85,12 +92,16 @@ private class UpdateProfileAction(private val context: HostOrchestratorContext, 
     )
 
     override suspend fun perform(agentId: String, args: Map<String, Any>): String {
-        context.addPlayer(
-            Player(
-                name = player,
-                background = args["background"]?.toString()?.trim().orEmpty(),
-                character = args["character"]?.toString()?.trim().orEmpty(),
-            )
+        val background = args["background"]?.toString()?.trim().orEmpty()
+        val now = context.memory.player(player)?.background.orEmpty()
+        if (background.isNotEmpty() && now != seen) {
+            seen = now
+            return "לא עודכן — הרקע השתנה בינתיים, ועכשיו כתוב בו: «$now». שלח שוב, עם מה שכתוב שם וגם מה שחדש."
+        }
+        context.updateCard(
+            player,
+            background = background,
+            character = args["character"]?.toString()?.trim().orEmpty(),
         )
         return "הכרטיס של $player עודכן."
     }

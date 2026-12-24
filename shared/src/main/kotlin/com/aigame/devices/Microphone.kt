@@ -9,12 +9,14 @@ package com.aigame.devices
 
 interface Microphone {
     /**
-     * מתחיל להקליט. [onLevel] נקרא בערך 20 פעם בשנייה עם עוצמה
-     * 0..1, מתהליכון של המיקרופון.
+     * מתחיל להקליט. [onAudio] נקרא בערך 20 פעם בשנייה, מתהליכון של המיקרופון,
+     * עם קטע של 50ms (PCM 16 ביט, 16kHz, מונו): עותק של בדיוק הבתים שנקראו —
+     * המערך של המכשיר ממוחזר, והקריאה האחרונה יכולה להיות קצרה. את העוצמה
+     * מחשב מי שמקבל.
      *
      * @return false אם אין מיקרופון זמין.
      */
-    fun start(onLevel: (Float) -> Unit): Boolean
+    fun start(onAudio: (ByteArray) -> Unit): Boolean
 
     /** עוצר ומחזיר WAV, או null אם ההקלטה קצרה מכדי להיות דיבור. */
     fun stop(): ByteArray?

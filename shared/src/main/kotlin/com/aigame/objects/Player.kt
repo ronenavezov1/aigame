@@ -7,7 +7,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Player(
     @SerialName("שם") val name: String,
-    // הגיע הערב? מי שלא — לא פונים אליו, לא מגרילים אותו ולא מזהים את הקול שלו. מסמנים בהגדרות.
+    // נמצא פה עכשיו? מי שלא — לא פונים אליו ולא מגרילים אותו. את הקול שלו מזהים בכל זאת: אולי הוא
+    // בדיוק הגיע. מסמנים במסך השחקנים, או אומרים למארח "הגעתי" / "הלכתי".
     @SerialName("נוכח") val present: Boolean = true,
     // מי הוא — מה שסיפר על עצמו או שסיפרו עליו. הסוכן מעדכן כשהוא מגלה עוד.
     @SerialName("רקע") val background: String = "",
@@ -16,7 +17,7 @@ data class Player(
     @SerialName("פנייה") val address: Address = Address.UNKNOWN,
     // כמה פעמים נבחר בהגרלה. ההגרלה מעדיפה את מי שנבחר פחות.
     @SerialName("נבחר בהגרלה") val picks: Int = 0,
-    // המשימות שקיבל. אם ביצע — לא נדע לעולם.
+    // המשימות שקיבל. כולן נחשבות כאילו בוצעו (ראו Task).
     @SerialName("משימות") val tasks: List<String> = emptyList(),
     // יכולות מיוחדות שזכה בהן (Ability, בעברית). כל אחת — שימוש אחד.
     @SerialName("יכולות") val abilities: List<String> = emptyList(),

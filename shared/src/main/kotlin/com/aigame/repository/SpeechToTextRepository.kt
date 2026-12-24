@@ -11,7 +11,7 @@ private val log = LoggerFactory.getLogger("SpeechToTextRepository")
 //  האוזניים של המארח: הקלטה → טקסט בעברית. כמו ש-VoiceRepository
 //  עוטף את ההקראה, זה עוטף את זיהוי הדיבור.
 //
-//  רק קורא מה-state (מי נוכח) — לכן מקבל AppStates, לא את הצד לכתיבה.
+//  רק קורא מה-state (מי רשום) — לכן מקבל AppStates, לא את הצד לכתיבה.
 // ============================================================
 
 class SpeechToTextRepository(
@@ -26,7 +26,8 @@ class SpeechToTextRepository(
         if (!stt.isConfigured) return null
         return try {
             // שמות — של השחקנים ושלו — הם מה שזיהוי דיבור הכי טועה בו, ובדיוק אותם המארח צריך.
-            stt.transcribe(wav, hints = states.hostMemoryState.value.present.map { it.name } + hostName)
+            // כל השחקנים, לא רק מי שפה: "היי, אני אורן, הגעתי" נאמר כשהוא עוד מסומן שלא.
+            stt.transcribe(wav, hints = states.hostMemoryState.value.players.values.map { it.name } + hostName)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

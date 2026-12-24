@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import com.aigame.audio.pcmLevel
 import com.aigame.audio.wavOf
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayOutputStream
@@ -36,7 +35,7 @@ class AndroidMicrophone(private val context: Context) : Microphone {
      */
     @Synchronized
     @SuppressLint("MissingPermission") // נבדקת בשורה הראשונה
-    override fun start(onLevel: (Float) -> Unit): Boolean {
+    override fun start(onAudio: (ByteArray) -> Unit): Boolean {
         if (record != null) return true
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             log.warn("אין הרשאה למיקרופון")
@@ -85,7 +84,7 @@ class AndroidMicrophone(private val context: Context) : Microphone {
                 val n = opened.read(chunk, 0, chunk.size)
                 if (n <= 0) break
                 out.write(chunk, 0, n)
-                onLevel(pcmLevel(chunk, n))
+                onAudio(chunk.copyOf(n)) // chunk ממוחזר בקריאה הבאה
             }
         }, "microphone").apply { isDaemon = true; start() }
         return true

@@ -428,4 +428,153 @@ class RoomProcessTest {
         assertEquals(listOf<HostEvent>(HostEvent.RoomNoticed(addressed)), woken)
         assertEquals(1, llm.passes().size)
     }
+
+    // ============================================================
+    //  קריאה בשם
+    // ============================================================
+
+    /** קראו לו בשם, והוא עוד "ישן" (HostProcess לא הגיע לתור): לא פנוי. וההשכמה לא נשמרת — כמעט בטוח שהיא על אותה קריאה. */
+    @Test
+    fun `during a call the room agent finds him busy - and the wake is not kept`() = runTest {
+        val woken = woken()
+        val llm = addressing()
+        start(llm)
+        runCurrent()
+        host.called(1)
+        room.addHeard("בדיקון, מה השעה?")
+
+        advanceTimeBy(pass + 1)
+        runCurrent()
+        assertEquals(listOf<HostEvent>(HostEvent.Called(1)), woken) // רק הקריאה — לא השכמה מהחדר
+
+        host.callEnded(1) // הקריאה נגמרה, והוא ישן
+        advanceTimeBy(pass) // לא נשמע כלום חדש
+        runCurrent()
+
+        assertEquals(1, llm.passes().size) // לא נשמרה — אין סבב שמנסה שוב
+        assertEquals(listOf<HostEvent>(HostEvent.Called(1)), woken)
+    }
+
+    /** הקריאה נגמרה, והוא ער עוד כמה שניות לפני שנרדם: השכמה שנדחתה עכשיו — כמעט בטוח על אותה קריאה. לא נשמרת. */
+    @Test
+    fun `after a call, until he falls asleep, a refused wake is not kept`() = runTest {
+        val woken = woken()
+        val llm = addressing()
+        start(llm)
+        runCurrent()
+        host.called(1)
+        runCurrent()
+        appStateManager.updateHost { it.copy(phase = Phase.AWAKE) } // קם וענה
+        host.callEnded(1) // הקריאה נגמרה — הוא עוד ער
+        room.addHeard("בדיקון, מה השעה?")
+
+        advanceTimeBy(pass + 1) // ער — לא פנוי, ההשכמה נדחית
+        runCurrent()
+        appStateManager.updateHost { it.copy(phase = Phase.SLEEPING) } // נרדם
+        advanceTimeBy(pass) // לא נשמע כלום חדש
+        runCurrent()
+
+        assertEquals(1, llm.passes().size)
+        assertEquals(listOf<HostEvent>(HostEvent.Called(1)), woken)
+    }
+
+    /** נרדם אחרי הקריאה — הקריאה מאחוריו: שיחה רגילה אחר כך, והשכמה שנדחתה בה נשמרת שוב לסבב הבא. */
+    @Test
+    fun `once he fell asleep after a call, a refused wake is kept again`() = runTest {
+        val woken = woken()
+        val llm = addressing()
+        start(llm)
+        runCurrent()
+        host.called(1)
+        runCurrent()
+        host.callEnded(1) // הקריאה נגמרה, והוא ישן
+        runCurrent()
+        appStateManager.updateHost { it.copy(phase = Phase.AWAKE) } // שיחה רגילה, אחרי הקריאה
+        room.addHeard("בדיקון, מה השעה?")
+
+        advanceTimeBy(pass + 1) // ער — לא פנוי, ההשכמה נדחית ונשמרת
+        runCurrent()
+        appStateManager.updateHost { it.copy(phase = Phase.SLEEPING) }
+        advanceTimeBy(pass) // לא נשמע כלום חדש
+        runCurrent()
+
+        assertEquals(2, llm.passes().size)
+        assertEquals(listOf(HostEvent.Called(1), HostEvent.RoomNoticed(addressed)), woken)
+    }
+
+    /** הוא שאל שחקן חדש שאלה — אף אחד לא קרא לו, אז ההשכמה שנדחתה היא על משהו אחר, ולא הולכת לאיבוד. */
+    @Test
+    fun `a wake refused while he asks a question is kept for the next pass`() = runTest {
+        val woken = woken()
+        val llm = addressing()
+        start(llm)
+        runCurrent()
+        val question = checkNotNull(host.asking())
+        host.listenForAnswer(question)
+        room.addHeard("בדיקון, מה השעה?")
+
+        advanceTimeBy(pass + 1) // מקשיב לתשובה — לא פנוי
+        runCurrent()
+        host.callEnded(question)
+        advanceTimeBy(pass)
+        runCurrent()
+
+        assertEquals(2, llm.passes().size)
+        assertEquals(listOf<HostEvent>(HostEvent.RoomNoticed(addressed)), woken)
+    }
+
+    /** מהשם ועד שההקשבה לתשובה נגמרת — המיקרופון שמור לתשובה. */
+    @Test
+    fun `no room chunk opens while he says the line or listens`() = runTest {
+        host.called(1) // השם נשמע — הוא אומר את המשפט המוכן
+        start()
+        advanceTimeBy(1_000)
+        assertTrue(!appStateManager.microphoneState.value.isRecordingRoom)
+
+        host.listenForAnswer(1) // סיים את המשפט — מקשיב
+        advanceTimeBy(1_000)
+        assertTrue(!appStateManager.microphoneState.value.isRecordingRoom)
+
+        host.callEnded(1) // הקריאה נגמרה — החדר חוזר
+        runCurrent()
+        assertTrue(appStateManager.microphoneState.value.isRecordingRoom)
+        assertEquals(1, mic.starts)
+    }
+
+    /**
+     * התשובה הגיעה (ANSWERING), וההקשבה עוד לא נסגרה: startRoomChunk מסרב, והמיקרופון קיים — לולאה שלא מחכה
+     * ל-isAnswering הייתה מנסה שוב ושוב באותו רגע, ו-advanceTimeBy לא היה חוזר.
+     */
+    @Test
+    fun `while the answer microphone is still open the loop waits - it does not spin`() = runTest {
+        host.called(1)
+        host.listenForAnswer(1)
+        microphone.startAnswer()
+        host.answering(1)
+        start()
+
+        advanceTimeBy(1_000)
+        assertTrue(!appStateManager.microphoneState.value.isRecordingRoom)
+
+        microphone.endAnswer(keep = false) // ההקשבה נסגרה
+        runCurrent()
+        assertTrue(appStateManager.microphoneState.value.isRecordingRoom)
+    }
+
+    /** ב-ANSWERING, בלי הקשבה פתוחה, הוא חושב — כמו בכל תור: חתיכה נפתחת כרגיל, ונחתכת כשהוא מתחיל לדבר. */
+    @Test
+    fun `a room chunk opens while he answers a call - and is cut when he speaks`() = runTest {
+        host.called(1)
+        host.listenForAnswer(1)
+        host.answering(1)
+        start()
+        runCurrent()
+        assertTrue(appStateManager.microphoneState.value.isRecordingRoom)
+
+        appStateManager.updateHost { it.copy(phase = Phase.SPEAKING) } // עונה
+        runCurrent()
+
+        assertTrue(!appStateManager.microphoneState.value.isRecordingRoom)
+        assertEquals(1, mic.stops)
+    }
 }

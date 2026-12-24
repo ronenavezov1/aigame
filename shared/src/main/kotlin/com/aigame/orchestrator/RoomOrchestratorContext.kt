@@ -1,6 +1,5 @@
 package com.aigame.orchestrator
 
-import com.aigame.objects.Player
 import com.aigame.state.HostMemoryState
 
 /** wake_host שנדחה בסבב הקודם רק כי המארח לא היה פנוי: מה, למה, ולפני כמה דקות. */
@@ -25,8 +24,8 @@ interface RoomOrchestratorContext {
     /** כמה דקות עברו מהרגע האחרון שנשמר. null = עוד אין רגעים הערב. */
     fun minutesSinceLastMoment(): Long?
 
-    /** עדכון של שחקן קיים, לפי שם. */
-    fun addPlayer(player: Player)
+    /** מה שלמדו על שחקן קיים. פרט ריק לא מוחק, והנוכחות לא משתנה. */
+    fun updateCard(name: String, background: String, character: String)
 
     /** כמה דקות עברו מאז שהסוכן המאזין העיר את המארח. null = עוד לא העיר. */
     fun minutesSinceHostWoke(): Long?

@@ -12,6 +12,7 @@ import com.aigame.process.HostProcess
 import com.aigame.process.RecordingProcess
 import com.aigame.process.RoomProcess
 import com.aigame.process.WakeUpProcess
+import com.aigame.process.WakeWordProcess
 import com.aigame.repository.AppRepository
 import com.aigame.state.AppStateManager
 import com.aigame.view.PartyScreen
@@ -56,13 +57,14 @@ private val log = LoggerFactory.getLogger("Main")
 
 fun main() {
     val stateManager = AppStateManager()
-    // השירותים של המחשב, מה-.env: מוח, שמיעה, קול, טביעת קול, אחסון. AppRepository לא יודע מה הם.
+    // השירותים של המחשב, מה-.env: מוח, שמיעה, קול, טביעת קול, הגלאי של השם, אחסון. AppRepository לא יודע מה הם.
     val services = AiWiring.build()
     // המיקרופון של המחשב. רק MicrophoneRepository נוגע בו — גם הכפתור וגם ההקשבה לחדר עוברים דרכו.
     val microphone = JavaSoundMicrophone()
     val app = AppRepository(
         stateManager, services.isBrainConfigured, services.stt, services.tts, services.recognizer, microphone,
         services.memoryStore, services.files, services.hostName, services.examples.fillers, services.wakeSchedule,
+        services.wakeWord,
     )
 
     // התהליכים, לפי סדר ההפעלה: מי שמאזין לפני מי ששולח. SupervisorJob: תהליך
@@ -73,19 +75,25 @@ fun main() {
         HostProcess(processScope, stateManager, app.host, app.memory, app.voice, app.fillers, services.llms, services.examples),
         RecordingProcess(processScope, stateManager, app.host, app.memory, app.microphone, app.speech, app.voiceprints),
         WakeUpProcess(processScope, stateManager, app.host, app.memory, schedule),
+        // מאזין לקטעי החדר — לפני RoomProcess, שפותח את ההקשבה לחדר, ומשם הם באים.
+        WakeWordProcess(processScope, stateManager, app.host, app.microphone, app.wakeWord),
         RoomProcess(processScope, stateManager, app.microphone, app.speech, app.room, app.memory, app.host, services.llms, app.hostName),
         HomeModelProcess(processScope, services.llms.local),
     )
     processes.forEach { it.start() }
-    log.info("{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט", app.hostName, schedule.minMs / 60_000, schedule.maxMs / 60_000)
+    log.info(
+        "{} מוכן. מתעורר לבד אחרי {}–{} דקות של שקט. {}", app.hostName, schedule.minMs / 60_000, schedule.maxMs / 60_000,
+        if (app.wakeWord.isConfigured) "יש גלאי של השם — מקשיב לשם כשההקשבה לחדר רצה" else "אין גלאי של השם — לא מקשיב לשם",
+    )
 
     // ה-ViewModels חיים כל זמן שהמשחק פתוח: הפרצוף, מסך הערב ומסך השחקנים.
     val viewModels = ViewModels(PartyViewModel(app), EveningViewModel(app), PlayersViewModel(app))
     val speaker = JavaSoundSpeaker()
 
     // גם סגירת חלון, גם Ctrl+C בטרמינל — שתיהן עוברות כאן. קודם התהליכים, אחר כך
-    // ה-ViewModels, ובסוף הרפוזיטורים. אין מה לשמור: כל שינוי בזיכרון כבר נכתב לקובץ, אז גם נפילת
-    // חשמל לא מאבדת כלום.
+    // ה-ViewModels, ובסוף הרפוזיטורים — app.close סוגר את הגלאי של השם אחרי stop של WakeWordProcess
+    // (קטע שעוד באמצע — WakeWordRepository מחכה לו).
+    // אין מה לשמור: כל שינוי בזיכרון כבר נכתב לקובץ, אז גם נפילת חשמל לא מאבדת כלום.
     Runtime.getRuntime().addShutdownHook(
         Thread({
             processes.reversed().forEach { it.stop() }

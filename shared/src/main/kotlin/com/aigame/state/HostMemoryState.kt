@@ -17,7 +17,7 @@ data class HostMemoryState(
     val clock: PartyClock = PartyClock(),
     val moments: List<Moment> = emptyList(),
 ) {
-    /** מי שהגיע הערב. */
+    /** מי שנמצא פה עכשיו. */
     val present: List<Player> get() = players.values.filter { it.present }
 
     /** השחקן בשם הזה, בלי הבדל בין אותיות גדולות לקטנות. */

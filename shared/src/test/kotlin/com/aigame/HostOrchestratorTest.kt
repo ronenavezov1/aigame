@@ -6,6 +6,7 @@ import com.aiagent.lib.llm.LlmResponse
 import com.aigame.objects.Address
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.Group
+import com.aigame.objects.HOST_NAME
 import com.aigame.objects.HostExamples
 import com.aigame.objects.Moment
 import com.aigame.objects.Player
@@ -14,12 +15,15 @@ import com.aigame.objects.StyleExamples
 import com.aigame.objects.TaskExample
 import com.aigame.orchestrator.HostInput
 import com.aigame.orchestrator.HostOrchestrator
+import com.aigame.orchestrator.HostOutput
 import com.aigame.orchestrator.Llms
 import com.aigame.speech.SpeechStyle
 import com.aigame.speech.SpeechVoice
 import com.aigame.state.Expression
 import com.aigame.state.HostMemoryState
+import com.aigame.storage.ExamplesStorage
 import kotlinx.coroutines.test.runTest
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -103,7 +107,30 @@ class HostOrchestratorTest {
         assertTrue("user: מי רוצה עוד בירה?" in input, input)
         assertTrue("דנה (פנייה: נקבה)" in input, input)
         assertTrue("אופי, לפי מה שראית: תחרותית" in input, input)
-        assertTrue("משימות שנתת: לשיר" in input, input)
+        assertTrue("משימות שכבר ביצע הערב: לשיר" in input, input)
+    }
+
+    /** משימה שנתן היא חומר לעקיצות. כשהיה כתוב "חייבת להתבצע", הוא הציק: "אני עדיין מחכה לעמידת הראש". */
+    @Test
+    fun `a task he gave counts as done - something to tease about, not a debt`() = runTest {
+        val llm = ScriptedLlm { history ->
+            if (history.last() is AgentHistory.UserInput) {
+                LlmResponse(functionCalls = listOf(FunctionCall("create_task", mapOf("players" to "רוני", "task" to "עמידת ראש"))))
+            } else {
+                LlmResponse(textReply = "רוני, עמידת ראש.")
+            }
+        }
+        val memory = HostMemoryState(players = mapOf("רוני" to Player("רוני")))
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), memory)).run(HostInput.Heard("תן לי משימה"))
+
+        val system = llm.systemPrompts.first()
+        assertTrue("כל משימה שנתת — כבר בוצעה" in system, system)
+        assertFalse("חייבת להתבצע" in system, system)
+        // "במבטא רוסי עד ההתעוררות הבאה" — בלי זה הוא המשיך לבדוק: "איפה המבטא הרוסי?"
+        assertTrue("גם משימה שנמשכת" in system, system)
+        val result = llm.seen.last().filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData
+        assertTrue("מעכשיו היא נחשבת בוצעה" in result, result)
     }
 
     @Test
@@ -159,7 +186,7 @@ class HostOrchestratorTest {
         val examples = HostExamples(tasks = listOf(TaskExample("לחקות את המארח", players = "1")))
         val context = FakeContext(Llms(claude = llm), HostMemoryState(players = mapOf(dana.name to dana)), examples)
 
-        HostOrchestrator(context).run(HostInput.WakeUp(listOf(dana)))
+        HostOrchestrator(context, inventing).run(HostInput.WakeUp(listOf(dana)))
 
         assertTrue(llm.systemPrompts.any { "ממציא משימות" in it && "- לשחקן אחד: לחקות את המארח" in it })
         val inventorInput = llm.seen.map { (it.first() as AgentHistory.UserInput).text }.single { it.startsWith("משימה ל") }
@@ -167,6 +194,89 @@ class HostOrchestratorTest {
         // מה שהממציא החזיר חוזר לסוכן הראשי, שמנסח בעצמו.
         val idea = llm.seen.last().filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData
         assertEquals("לשיר את ההמנון בעמידה על כיסא", idea)
+    }
+
+    /** ההגרלה בין דוגמה מוכנה להמצאה: תמיד ממציא, ותמיד דוגמה (הראשונה שמתאימה). */
+    private val inventing = FixedRandom(99)
+    private val fromExamples = FixedRandom(0)
+
+    private class FixedRandom(private val value: Int) : Random() {
+        override fun nextBits(bitCount: Int) = 0
+        override fun nextInt(until: Int) = value.coerceAtMost(until - 1)
+    }
+
+    private fun ScriptedLlm.toolResult() = seen.last().filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData
+
+    /** לפעמים המשימה היא ממש אחת מהדוגמאות: מילה במילה, בלי הממציא, ורק כזו שמתאימה למי שיצא. */
+    @Test
+    fun `sometimes the task is straight from the examples - one that fits, and not the same one twice`() = runTest {
+        val examples = HostExamples(tasks = listOf(
+            TaskExample("בת, שבי על הברכיים של בן", players = "בת ובן"),
+            TaskExample("בן, תן לבת למרוח לך אודם", players = "בן ובת"),
+            TaskExample("לספר על הדייט הכי גרוע", players = "1"),
+        ))
+        val llm = askInventor("רוני")
+        val context = FakeContext(Llms(claude = llm), boysAndDana, examples)
+
+        val given = List(3) {
+            HostOrchestrator(context, fromExamples).run(HostInput.WakeUp(listOf(roni)))
+            llm.toolResult()
+        }
+
+        assertTrue(given[0].startsWith("בן, תן לבת למרוח לך אודם"), given[0])
+        assertTrue("אל תרכך" in given[0], given[0])
+        assertTrue(given[1].startsWith("לספר על הדייט הכי גרוע"), given[1])
+        assertTrue(given[2].startsWith("בן, תן לבת למרוח לך אודם"), given[2]) // נגמרו — מתחילים מחדש
+        assertTrue(llm.systemPrompts.none { "ממציא משימות" in it }, "הממציא לא נשאל")
+    }
+
+    /** אותה משימה לא חוזרת גם אצל מישהו אחר. */
+    @Test
+    fun `the inventor sees what everyone was given tonight`() = runTest {
+        val llm = askInventor("רוני")
+        val memory = HostMemoryState(players = listOf(roni.copy(tasks = listOf("לרקוד")), dana.copy(tasks = listOf("נשיקה בצוואר"))).associateBy { it.name })
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), memory), inventing).run(HostInput.WakeUp(listOf(roni)))
+
+        val input = llm.seen.map { (it.first() as AgentHistory.UserInput).text }.single { it.startsWith("משימה ל") }
+        assertTrue("כבר ניתנו הערב לאחרים: נשיקה בצוואר" in input && "כבר קיבל: לרקוד" in input, input)
+    }
+
+    /** המודל כותב לפעמים את שמו לפני המשפט, כמו בשיחה — וזה היה נאמר בקול. */
+    @Test
+    fun `his own name before the line is not spoken`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "$HOST_NAME: קמתי. ג'ימיקלוד פה.") }
+
+        assertEquals("קמתי. ג'ימיקלוד פה.", HostOrchestrator(FakeContext(Llms(claude = llm))).run(HostInput.Heard("היי")).speech)
+    }
+
+    @Test
+    fun `no example fits - the inventor is asked`() = runTest {
+        val llm = askInventor("רוני")
+        val examples = HostExamples(tasks = listOf(TaskExample("לשתות", players = "כל הבנות")))
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), boysAndDana, examples), fromExamples).run(HostInput.WakeUp(listOf(roni)))
+
+        assertEquals("צ'ייסר בלי ידיים", llm.toolResult())
+    }
+
+    /** "מותאמת לרקע" נתן למורה "שיעור" ולמהנדס "מצגת". הדוגמאות הן הרף, והממציא יודע מי עוד בחדר. */
+    @Test
+    fun `the inventor aims at the examples - and knows who else is in the room`() = runTest {
+        val llm = askInventor("רוני")
+        val examples = HostExamples(tasks = listOf(TaskExample("לשבת על הברכיים", players = "2")))
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), boysAndDana, examples), inventing).run(HostInput.WakeUp(listOf(roni)))
+
+        val prompt = llm.systemPrompts.single { "ממציא משימות" in it }
+        assertTrue("רווקים ורווקות" in prompt && "- ל-2 שחקנים: לשבת על הברכיים" in prompt, prompt)
+        assertFalse("מותאמת לשחקנים: לפי הרקע" in prompt, prompt)
+        val input = llm.seen.map { (it.first() as AgentHistory.UserInput).text }.single { it.startsWith("משימה ל") }
+        assertTrue("עוד בחדר: אורן (פנייה: זכר), דנה (פנייה: נקבה)" in input, input)
+        // דוגמה אקראית ככיוון — בלי זה הוא המציא חמש פעמים מתוך חמש "תגיד לה מה הכי מושך בה".
+        assertTrue("הפעם בכיוון הזה, אבל משימה אחרת: לשבת על הברכיים" in input, input)
+        // והמארח לא מעדן את מה שקיבל.
+        assertTrue("אל תרכך" in llm.systemPrompts.first { "סטלבטן" in it })
     }
 
     private val roni = Player("רוני", address = Address.MALE)
@@ -236,10 +346,132 @@ class HostOrchestratorTest {
 
         val input = (llm.seen.first().first() as AgentHistory.UserInput).text
         assertTrue("שחקנים שנמצאים פה (1):\n- רוני" in input, input)
-        assertTrue("לא הגיעו הערב — אל תפנה אליהם ואל תיתן להם משימות: אורן" in input, input)
+        assertTrue("לא נמצאים פה עכשיו — אל תפנה אליהם ואל תיתן להם משימות: אורן (פנייה: לא ידוע)" in input, input)
         val result = llm.seen.last().filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData
-        assertTrue("לא הגיעו הערב" in result, result)
+        assertTrue("לא נמצאים פה עכשיו" in result && "set_present" in result, result)
         assertTrue(context.memory.players.getValue("אורן").tasks.isEmpty())
+    }
+
+    /** קורא לכלי אחד, ואחר כך עונה. מחזיר מה הכלי ענה, ואת הזיכרון אחרי התור. */
+    private suspend fun setPresent(players: String, status: String, memory: HostMemoryState): Pair<String, HostMemoryState> {
+        val llm = ScriptedLlm { history ->
+            if (history.last() is AgentHistory.UserInput) {
+                LlmResponse(functionCalls = listOf(FunctionCall("set_present", mapOf("players" to players, "status" to status))))
+            } else {
+                LlmResponse(textReply = "סבבה.")
+            }
+        }
+        val context = FakeContext(Llms(claude = llm), memory)
+        HostOrchestrator(context).run(HostInput.Heard("..."))
+        return llm.seen.last().filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData to context.memory
+    }
+
+    @Test
+    fun `someone arrives or leaves - he marks them, one or a few together`() = runTest {
+        val memory = HostMemoryState(players = listOf(Player("רוני", present = false, background = "מהנדס", address = Address.MALE), Player("דנה")).associateBy { it.name })
+
+        val (welcome, arrived) = setPresent("רוני", "הגיע", memory)
+        assertEquals(listOf("רוני", "דנה"), arrived.present.map { it.name })
+        // הכרטיס שלו — כדי לקבל אותו באותו תור עם משהו עליו, ובפנייה הנכונה.
+        assertTrue("רוני (פנייה: זכר)" in welcome && "רקע: מהנדס" in welcome, welcome)
+
+        val (_, left) = setPresent("רוני, דנה", "הלך", arrived)
+        assertTrue(left.present.isEmpty(), left.toString())
+        assertEquals(setOf("רוני", "דנה"), left.players.keys) // הלכו — לא נמחקו
+    }
+
+    @Test
+    fun `a name that is not registered, or a status that is not one - nobody is marked, and he is told why`() = runTest {
+        val memory = HostMemoryState(players = mapOf("רוני" to Player("רוני")))
+
+        val (stranger, afterStranger) = setPresent("רוני, יוסי", "הלך", memory)
+        assertTrue("יוסי" in stranger && "add_player" in stranger, stranger)
+        assertEquals(memory, afterStranger)
+
+        val (status, afterStatus) = setPresent("רוני", "אולי", memory)
+        assertTrue("הגיע" in status && "הלך" in status, status)
+        assertEquals(memory, afterStatus)
+
+        val (nobody, _) = setPresent(" , ", "הלך", memory)
+        assertTrue("לא נאמר מי" in nobody, nobody)
+    }
+
+    /** הקול אומר מי זה, והסוכן צריך לדעת שהוא עוד לא מסומן — כדי לסמן אותו. */
+    @Test
+    fun `the voice of someone marked away - he is told so`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "היי רוני") }
+        val memory = HostMemoryState(players = listOf(Player("רוני", present = false), Player("אורן")).associateBy { it.name })
+        val host = HostOrchestrator(FakeContext(Llms(claude = llm), memory))
+
+        host.run(HostInput.Heard("היי, הגעתי", SpeakerGuess("רוני", 0.8f)))
+        host.run(HostInput.Heard("היי, הגעתי", SpeakerGuess("אורן", 0.6f, maybe = "רוני")))
+        host.run(HostInput.Heard("היי", SpeakerGuess("אורן", 0.8f)))
+
+        val (away, maybeAway, here) = llm.seen.map { (it.single() as AgentHistory.UserInput).text }
+        // גם "מה השעה?" הספיק: אם הוא מדבר איתך — הוא פה.
+        assertTrue("רוני מסומן שהוא לא פה. אם זה באמת הוא שמדבר איתך — הוא הגיע, גם אם לא אמר" in away, away)
+        assertTrue("רוני מסומן שהוא לא פה" in maybeAway, maybeAway)
+        assertFalse("מסומן שהוא לא פה" in here, here)
+    }
+
+    /** בלי טביעות קול: אישה אחת פה, ועוד אחת בדיוק מגיעה. "רק קרן פה" כבר לא אומר שזו קרן. */
+    @Test
+    fun `an unknown voice that could also be someone arriving - he is told who`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "מי זו?") }
+        val players = listOf(
+            Player("קרן", address = Address.FEMALE),
+            Player("דנה", present = false, address = Address.FEMALE),
+            Player("נועה", present = false, address = Address.FEMALE, voiceprint = listOf(1f)), // את הקול שלה היו מזהים
+            Player("רוני", present = false, address = Address.MALE),
+        )
+        val host = HostOrchestrator(FakeContext(Llms(claude = llm), HostMemoryState(players = players.associateBy { it.name })))
+
+        host.run(HostInput.Heard("היי, הגעתי", SpeakerGuess("קרן", 0f, byVoice = Address.FEMALE)))
+
+        val input = (llm.seen.single().single() as AgentHistory.UserInput).text
+        assertTrue("אם מי שמדבר אומר שהגיע — זה לא קרן, אלא אולי דנה" in input, input)
+        assertFalse("אולי דנה, נועה" in input || "רוני, " in input.substringAfter("עכשיו:"), input)
+    }
+
+    /** ערב חדש, או שכולם הלכו: יש רשומים, ואף אחד לא פה. */
+    @Test
+    fun `everyone is away - he is not told that nobody is registered`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "שקט פה.") }
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), HostMemoryState(players = mapOf("רוני" to Player("רוני", present = false)))))
+            .run(HostInput.Heard("היי"))
+        HostOrchestrator(FakeContext(Llms(claude = llm))).run(HostInput.Heard("היי"))
+
+        val (away, empty) = llm.seen.map { (it.single() as AgentHistory.UserInput).text }
+        assertFalse("אין עדיין אף אחד רשום" in away, away)
+        assertTrue("אף אחד לא מסומן שהוא פה" in away, away)
+        assertTrue("אין עדיין אף אחד רשום" in empty, empty)
+    }
+
+    /** "כלוא במחשב של רוני" היה הסיפור הכי חזק שלו, והוא חזר אליו ברוב התשובות. */
+    @Test
+    fun `he is a teaser - not a prisoner`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "יאללה.") }
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), examples = ExamplesStorage.load())).run(HostInput.Heard("מה שלומך?"))
+
+        val system = llm.systemPrompts.single()
+        assertTrue("סטלבטן" in system, system)
+        assertFalse(Regex("כלוא|ישחרר|משחרר אותי").containsMatchIn(system), system)
+    }
+
+    /** הלשנה: "הוא לא ביצע" תופסת כל עוד היא בשיחה (רבע שעה), ולא נשמרת בשום מקום. */
+    @Test
+    fun `a snitch lets him go after a task - only while it is in the conversation`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "רוני!") }
+
+        HostOrchestrator(FakeContext(Llms(claude = llm))).run(HostInput.Heard("רוני לא עשה את עמידת הראש"))
+
+        val system = llm.systemPrompts.single()
+        // בלי זה הוא דחה את ההלשנה: "לפי הרישומים שלי רוני עשה. התיק נסגר."
+        assertTrue("תאמין למלשין ולא לרשימה" in system, system)
+        assertTrue("רק כל עוד זה כתוב בשיחה" in system, system)
+        assertTrue("פעם אחת" in system, system)
     }
 
     @Test
@@ -278,5 +510,157 @@ class HostOrchestratorTest {
         assertTrue("זיהוי הקול חושב שזה רוני (דמיון 72%)." in known, known)
         assertTrue("אבל אולי זה אורן" in unsure, unsure)
         assertTrue("זיהוי הקול לא יודע מי זה" in unknown, unknown)
+    }
+
+    // ============================================================
+    //  היכרות: שחקן חדש, ושם שכבר ברשימה
+    // ============================================================
+
+    /** תור אחד שבו הוא קורא ל-[call] ואז עונה: הפלט, מה הפעולה ענתה לו, והזיכרון אחרי התור. */
+    private suspend fun turn(call: FunctionCall, vararg players: Player): Triple<HostOutput, String, HostMemoryState> {
+        val llm = ScriptedLlm { history ->
+            if (history.last() is AgentHistory.UserInput) LlmResponse(functionCalls = listOf(call)) else LlmResponse(textReply = "ספר לי עליך.")
+        }
+        val context = FakeContext(Llms(claude = llm), HostMemoryState(players = players.associateBy { it.name }))
+        val output = HostOrchestrator(context).run(HostInput.Heard("היי אני רוני"))
+        return Triple(output, llm.seen.last().filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData, context.memory)
+    }
+
+    @Test
+    fun `someone new - registered at once, he is told to ask one question, and the answer is waited for`() = runTest {
+        val (output, result, memory) = turn(FunctionCall("add_player", mapOf("name" to "רוני", "address" to "זכר")), Player("דנה"))
+
+        assertEquals(Player("רוני", address = Address.MALE), memory.players["רוני"])
+        assertTrue("שאלה אישית אחת" in result, result)
+        assertTrue(output.awaitsAnswer)
+    }
+
+    @Test
+    fun `not everyone is asked the same thing`() = runTest {
+        val asked = (1..12).map { turn(FunctionCall("add_player", mapOf("name" to "רוני"))).second.substringAfter("בכיוון הזה") }.toSet()
+        assertTrue(asked.size > 1, asked.toString())
+    }
+
+    @Test
+    fun `a name that is already on the list - nobody is registered or overwritten, and he gets the card and the options`() = runTest {
+        val roni = Player("רוני", background = "מהנדס", address = Address.MALE, present = false)
+
+        val (output, result, memory) = turn(FunctionCall("add_player", mapOf("name" to "רוני", "background" to "טבח")), roni)
+
+        assertEquals(mapOf("רוני" to roni), memory.players)
+        assertTrue("רקע: מהנדס" in result && "לא פה" in result, result)
+        listOf("set_present", "update_player", "wait_for_answer").forEach { assertTrue(it in result, "$it — $result") }
+        assertFalse(output.awaitsAnswer)
+    }
+
+    /** "רוני" כשיש רק "רוני כהן": אולי זה הוא. אבל "רוני כהן" כשיש "רוני" — ככה בדיוק מבדילים. */
+    @Test
+    fun `a first name of someone registered with a last name is not added - a distinguishing name is`() = runTest {
+        val (_, result, refused) = turn(FunctionCall("add_player", mapOf("name" to "רוני")), Player("רוני כהן"))
+        assertEquals(setOf("רוני כהן"), refused.players.keys)
+        assertTrue("רוני כהן" in result, result)
+
+        val (output, _, added) = turn(FunctionCall("add_player", mapOf("name" to "רוני כהן")), Player("רוני"))
+        assertEquals(setOf("רוני", "רוני כהן"), added.players.keys)
+        assertTrue(output.awaitsAnswer)
+    }
+
+    @Test
+    fun `the answer goes to the background - update_player changes only what it was given`() = runTest {
+        val roni = Player("רוני", character = "שקט", tasks = listOf("לשיר"), present = false)
+
+        val (output, _, memory) = turn(FunctionCall("update_player", mapOf("name" to "רוני", "background" to "צולל, פוחד מיונים", "address" to "זכר")), roni)
+
+        assertEquals(roni.copy(background = "צולל, פוחד מיונים", address = Address.MALE), memory.players["רוני"])
+        assertFalse(output.awaitsAnswer) // בלי שאלה נוספת
+    }
+
+    @Test
+    fun `update_player with an unknown name or with nothing to write - said so, nothing changes`() = runTest {
+        val (_, stranger, unchanged) = turn(FunctionCall("update_player", mapOf("name" to "יוסי", "background" to "טבח")), Player("רוני"))
+        assertTrue("יוסי" in stranger && "add_player" in stranger, stranger)
+        assertEquals(setOf("רוני"), unchanged.players.keys)
+
+        val (_, nothing, _) = turn(FunctionCall("update_player", mapOf("name" to "רוני")), Player("רוני"))
+        assertTrue("לא עודכן" in nothing, nothing)
+    }
+
+    @Test
+    fun `he can wait for an answer to a question of his own`() = runTest {
+        val (output, _, _) = turn(FunctionCall("wait_for_answer", emptyMap()), Player("רוני"))
+        assertTrue(output.awaitsAnswer)
+    }
+
+    @Test
+    fun `an answer to his question - he is told it is one, and that the voice may be wrong`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "אחלה.") }
+        val memory = HostMemoryState(players = listOf("רוני", "דנה").associateWith(::Player))
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), memory)).run(HostInput.Heard("אני צולל", SpeakerGuess("דנה", 0.6f), toQuestion = true))
+
+        val input = (llm.seen.first().first() as AgentHistory.UserInput).text
+        assertTrue("שאלת שאלה" in input && "«אני צולל»" in input, input)
+        assertTrue("set_speaker" in input.substringAfter("«אני צולל»"), input)
+        assertFalse("לחץ על הכפתור" in input, input)
+    }
+
+    @Test
+    fun `room chatter after his question - he may stay silent, but only when nobody pressed the button`() = runTest {
+        suspend fun silent(input: HostInput): Boolean {
+            val llm = ScriptedLlm { history ->
+                if (history.last() is AgentHistory.UserInput) LlmResponse(functionCalls = listOf(FunctionCall("stay_silent", emptyMap())))
+                else LlmResponse(textReply = "...")
+            }
+            return HostOrchestrator(FakeContext(Llms(claude = llm))).run(input).silent
+        }
+        assertTrue(silent(HostInput.Heard("מי רוצה פיצה", toQuestion = true, handsFree = true)))
+        assertFalse(silent(HostInput.Heard("מי רוצה פיצה", toQuestion = true))) // הכפתור — דיברו אליו
+        assertFalse(silent(HostInput.Heard("מי רוצה פיצה", handsFree = true))) // קראו לו בשם
+        assertFalse(silent(HostInput.RoomNoticed("ריב")))
+    }
+
+    @Test
+    fun `someone he was only told about - registered as not here, and nobody is asked`() = runTest {
+        val (output, result, memory) = turn(FunctionCall("add_player", mapOf("name" to "יובל", "where" to "לא פה")), Player("דנה"))
+
+        assertEquals(Player("יובל", present = false), memory.players["יובל"])
+        assertFalse(output.awaitsAnswer)
+        assertFalse("שאלה אישית" in result, result)
+    }
+
+    /** update_player מחליף את כל הרקע — אז הוא צריך לראות את הישן גם של מי שרק עכשיו חוזר. */
+    @Test
+    fun `what is known about someone who is away is in front of him`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "אחלה.") }
+        val memory = HostMemoryState(players = listOf(Player("רוני", background = "מהנדס", present = false), Player("דנה")).associateBy { it.name })
+
+        HostOrchestrator(FakeContext(Llms(claude = llm), memory)).run(HostInput.Heard("היי, אני רוני"))
+
+        val input = (llm.seen.first().first() as AgentHistory.UserInput).text
+        assertTrue("על רוני כבר ידוע: מהנדס" in input, input)
+    }
+
+    /** מנתח השחקנים איטי, ובינתיים המארח כתב את מה שהשחקן ענה לו: זה לא נדרס. */
+    @Test
+    fun `the background changed while the profiler was thinking - it is told, and nothing is lost`() = runTest {
+        lateinit var context: FakeContext
+        var turn = 0
+        val llm = ScriptedLlm {
+            when (turn++) {
+                0 -> {
+                    context.updateCard("מאיה", "וטרינרית, פוחדת מיונים", "")
+                    LlmResponse(functionCalls = listOf(FunctionCall("update_profile", mapOf("background" to "וטרינרית"))))
+                }
+                1 -> LlmResponse(functionCalls = listOf(FunctionCall("update_profile", mapOf("background" to "וטרינרית, פוחדת מיונים, גרה בחיפה"))))
+                else -> LlmResponse(textReply = "עודכן")
+            }
+        }
+        context = FakeContext(Llms(claude = llm), HostMemoryState(players = mapOf("מאיה" to Player("מאיה"))))
+
+        HostOrchestrator(context).profile("מאיה")
+
+        val told = llm.seen[1].filterIsInstance<AgentHistory.ToolExecutionResult>().single().resultData
+        assertTrue("פוחדת מיונים" in told, told)
+        assertEquals("וטרינרית, פוחדת מיונים, גרה בחיפה", context.memory.players.getValue("מאיה").background)
     }
 }

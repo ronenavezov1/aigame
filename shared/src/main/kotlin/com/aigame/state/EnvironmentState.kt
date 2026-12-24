@@ -6,6 +6,7 @@ data class EnvironmentState(
     val isBrainConfigured: Boolean = true,              // יש ANTHROPIC_API_KEY
     val isSpeechRecognitionConfigured: Boolean = true,  // יש זיהוי דיבור
     val isVoiceprintConfigured: Boolean = true,         // יש מודל טביעת קול
+    val isWakeWordConfigured: Boolean = true,           // יש גלאי של השם
     val isMicrophoneAvailable: Boolean = true,
 
     // --- מה קרה בזמן ריצה ---

@@ -8,7 +8,27 @@ data class HostState(
     val subtitle: String? = null,
     // המשפט שהמסך צריך להקריא עכשיו. null = המארח לא מדבר.
     val utterance: Utterance? = null,
+    // קראו לו בשם, או שהוא שאל שאלה — מהרגע הזה ועד שסיים לענות. null = אין קריאה.
+    val call: Call? = null,
+    // מתי סיים לדבר בפעם האחרונה. לחלונות ההד, ולזרוק קריאה שנשמעה לפני שסיים. null = עוד לא דיבר.
+    val spokeUntil: Long? = null,
 )
+
+/**
+ * קריאה אחת: מקשיבים בלי ידיים לתשובה של מישהו. [at] — מתי נשמע השם, וגם המזהה של הקריאה: כל פונקציה
+ * ב-HostRepository מקבלת אותו, ומשנה רק את הקריאה הזו.
+ * [question] — לא קראו לו: הוא שואל שאלה, ומקשיב לתשובה. אותם שלבים, ו-[at] הוא מתי התחיל לשאול.
+ */
+data class Call(val at: Long, val stage: CallStage, val question: Boolean = false) {
+    fun isIn(at: Long, stage: CallStage) = this.at == at && this.stage == stage
+}
+
+// לכל שלב בעלים אחד, שתמיד מעביר אותו הלאה או סוגר את הקריאה.
+enum class CallStage {
+    CALLED,    // השם נשמע (או שהוא שואל), והוא עוד לא סיים לדבר. של HostProcess.
+    LISTENING, // סיים את המשפט; מקשיב, ומחכה לתשובה. של WakeWordProcess.
+    ANSWERING, // התשובה (או "לא ענו") הגיעה; חושב ואומר. של HostProcess.
+}
 
 /**
  * משפט אחד של המארח: הטקסט, והאודיו שלו (null = אין קול, רק כתובית).

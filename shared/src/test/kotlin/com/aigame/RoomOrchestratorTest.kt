@@ -18,6 +18,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** הסוכן המאזין: מה הוא רואה, ומה הכלים שלו מרשים לו לעשות. */
@@ -48,8 +49,8 @@ class RoomOrchestratorTest {
 
         override fun minutesSinceLastMoment() = momentAgo
 
-        override fun addPlayer(player: Player) {
-            players += player
+        override fun updateCard(name: String, background: String, character: String) {
+            players += Player(name, background = background, character = character)
         }
 
         override fun minutesSinceHostWoke() = minutesSinceWake
@@ -93,7 +94,21 @@ class RoomOrchestratorTest {
         val input = (llm.seen.single().single() as AgentHistory.UserInput).text
         assertTrue("[21:40] אני לא שותה יותר" in input, input)
         assertTrue("רוני הרים כוסית" in input, input)
-        assertTrue("לשיר" in input, input)
+        assertTrue("משימות שכבר ביצע הערב: לשיר" in input, input)
+    }
+
+    /** משימה שניתנה כבר בוצעה — אין סיבה להעיר את המארח כדי לדרוש אותה. */
+    @Test
+    fun `it does not wake the host over a task someone was given`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "אין חדש") }
+
+        RoomOrchestrator(FakeRoomContext(Llms(claude = llm), evening)).run(heard)
+
+        val system = llm.systemPrompts.single()
+        assertFalse("משתמט ממשימה" in system, system)
+        assertTrue("אל תעיר אותו כדי לדרוש משימה" in system, system)
+        // מה שנשמר נשאר כל הערב — והלשנה אמורה להיעלם אחרי רבע שעה.
+        assertTrue("שמישהו לא ביצע משימה" in system.substringAfter("save_moment").substringBefore("- update_player"), system)
     }
 
     /** בלי השם הוא לא יכול לדעת שפנו אל המארח. */

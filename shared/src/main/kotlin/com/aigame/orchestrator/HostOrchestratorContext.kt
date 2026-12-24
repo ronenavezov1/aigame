@@ -1,6 +1,7 @@
 package com.aigame.orchestrator
 
 import com.aigame.objects.Ability
+import com.aigame.objects.Address
 import com.aigame.objects.HostExamples
 import com.aigame.objects.Player
 import com.aigame.objects.Task
@@ -18,6 +19,12 @@ interface HostOrchestratorContext {
     /** שחקן חדש, או עדכון של שחקן קיים לפי שם. */
     fun addPlayer(player: Player)
 
+    /** מה שלמדו על שחקן קיים. פרט ריק (או פנייה לא ידועה) לא מוחק, והנוכחות לא משתנה. */
+    fun updateCard(name: String, background: String, character: String, address: Address = Address.UNKNOWN)
+
+    /** השחקן הגיע, או הלך. */
+    fun setPresent(player: String, present: Boolean)
+
     /** משימה (גם קנס): אצל כל שחקן שקיבל אותה. */
     fun addTask(task: Task)
 
@@ -28,6 +35,9 @@ interface HostOrchestratorContext {
     fun useAbility(player: String, ability: Ability): Boolean
 
     val llms: Llms
+
+    /** המשימות מהדוגמאות שכבר ניתנו מילה במילה — כדי לא לחזור עליהן הערב. */
+    val givenExamples: MutableSet<String>
 
     /** הדוגמאות שכתבת לו: השם שלו, משימות, ומשפטים וסלנג באופי שלו. */
     val examples: HostExamples

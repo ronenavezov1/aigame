@@ -7,6 +7,10 @@
 //
 //  טביעת הקול — המודל מ-models/ (לא ב-git) מועתק ל-assets בזמן הבנייה.
 //  אין מודל — האפליקציה נבנית בלעדיו, וכל מי שמדבר הוא user.
+//
+//  הגלאי של השם — אותו דבר: ארבעת הקבצים של המודל מ-models/ אל assets/kws/,
+//  ולידם keywords.txt ריק. אין מודל, או שקובץ בגודל לא נכון (קטוע) — נבנית
+//  בלעדיו, ואף אחד לא מקשיב לשם.
 // ============================================================
 
 plugins {
@@ -32,6 +36,21 @@ fun javaString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"",
 
 val voiceprintModel = "wespeaker_en_voxceleb_resnet34_LM.onnx"
 
+/**
+ * המודל של השם: התיקייה ב-models/ (כמו AiWiring במחשב), הקבצים והגודל המדויק של כל אחד בבתים (כמו
+ * WakeWordModel ב-shared), קובץ המילים (כמו AndroidWakeWordDetector), והתיקייה ב-assets. הסקריפט לא יכול
+ * לקרוא את הקוד — WakeWordBuildScriptTest (ב-desktopApp) בודק שהם שווים.
+ */
+val wakeWordModel = "dl-gigaspeech/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01"
+val wakeWordFiles = mapOf(
+    "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to 4_807_159L,
+    "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to 277_985L,
+    "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx" to 163_380L,
+    "tokens.txt" to 5_006L,
+)
+val wakeWordKeywords = "keywords.txt"
+val wakeWordAssets = "kws"
+
 android {
     namespace = "com.aigame.android"
     compileSdk = 37
@@ -48,6 +67,7 @@ android {
 
         settingKeys.forEach { key -> buildConfigField("String", key, javaString(dotEnv[key].orEmpty())) }
         buildConfigField("String", "VOICEPRINT_MODEL", javaString(voiceprintModel))
+        buildConfigField("String", "WAKE_WORD_MODEL", javaString(wakeWordAssets))
     }
 
     buildFeatures {
@@ -98,9 +118,65 @@ val copyVoiceprintModel = tasks.register<CopyVoiceprintModel>("copyVoiceprintMod
     model.from(rootProject.file("models/$voiceprintModel"))
 }
 
+/**
+ * מעתיק את המודל של השם לתת-תיקייה ב-assets, ויוצר שם קובץ מילים ריק: sherpa דורש קובץ מילים,
+ * והמילה עצמה עוברת בקוד (AndroidWakeWordDetector). הכל או כלום — חסר קובץ אחד, או שהגודל של אחד
+ * לא כמו ב-sizes (קטוע: הורדה או פתיחה שנקטעו), לא מעתיקים כלום. קובץ קטוע ב-APK היה מפיל את
+ * האפליקציה בכל הפעלה (ONNX Runtime, בקוד native), וה-APK לא משתנה אחרי הבנייה — לכן נבדק כאן.
+ */
+abstract class CopyWakeWordModel : DefaultTask() {
+    @get:InputFiles
+    abstract val model: ConfigurableFileCollection
+
+    /** הגודל המדויק של כל קובץ, בבתים, לפי השם שלו. */
+    @get:Input
+    abstract val sizes: MapProperty<String, Long>
+
+    @get:Input
+    abstract val keywords: Property<String>
+
+    @get:Input
+    abstract val folder: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        val missing = model.files.filterNot { it.isFile }
+        if (missing.isNotEmpty()) {
+            logger.warn("אין מודל של השם ב-models/ (חסרים: {}) — האפליקציה נבנית בלי, ולא מקשיבים לשם", missing.joinToString { it.name })
+            return
+        }
+        val wrongSize = model.files.filter { it.length() != sizes.get()[it.name] }
+        if (wrongSize.isNotEmpty()) {
+            logger.warn(
+                "קבצים בגודל לא נכון במודל של השם ב-models/ (קטועים, או מודל אחר): {} — האפליקציה נבנית בלי, ולא מקשיבים לשם",
+                wrongSize.joinToString { "${it.name} — ${it.length()} בתים, צריך ${sizes.get()[it.name]}" },
+            )
+            return
+        }
+        val dir = out.resolve(folder.get())
+        model.files.forEach { it.copyTo(dir.resolve(it.name)) }
+        dir.resolve(keywords.get()).writeText("")
+        logger.lifecycle("המודל של השם הועתק ל-assets/{}: {} קבצים ({} MB)", folder.get(), model.files.size, model.files.sumOf { it.length() } / 1_000_000)
+    }
+}
+
+val copyWakeWordModel = tasks.register<CopyWakeWordModel>("copyWakeWordModel") {
+    model.from(wakeWordFiles.keys.map { rootProject.file("models/$wakeWordModel/$it") })
+    sizes.set(wakeWordFiles)
+    keywords.set(wakeWordKeywords)
+    folder.set(wakeWordAssets)
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(copyVoiceprintModel, CopyVoiceprintModel::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(copyWakeWordModel, CopyWakeWordModel::outputDir)
     }
 }
 
@@ -115,7 +191,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation:1.12.1")
     implementation("androidx.compose.ui:ui:1.12.1")
     implementation("androidx.compose.material3:material3:1.4.0")
-    // טביעת קול באנדרואיד: sherpa-onnx כ-AAR (בתוכו הספריות המקומיות לכל מעבד).
+    // טביעת קול והגלאי של השם באנדרואיד: sherpa-onnx כ-AAR (בתוכו הספריות המקומיות לכל מעבד).
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.8")
     // services ו-aiagent-lib כותבים דרך slf4j — LogcatSlf4j מעביר ל-Logcat.
     implementation("org.slf4j:slf4j-api:2.0.20")

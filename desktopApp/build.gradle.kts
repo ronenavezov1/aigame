@@ -25,7 +25,7 @@ dependencies {
     implementation("org.jetbrains.compose.ui:ui:1.12.1")
     implementation("org.jetbrains.compose.material3:material3:1.9.0")
     implementation("org.slf4j:slf4j-api:2.0.20")
-    // טביעת קול: מי מדבר, מקומית, בלי ענן (k2-fsa/sherpa-onnx). הספרייה המקומית — ל-Linux x64.
+    // טביעת קול (מי מדבר) והגלאי של השם, מקומית, בלי ענן (k2-fsa/sherpa-onnx). הספרייה המקומית — ל-Linux x64.
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx-jvm:v1.13.8")
     runtimeOnly("com.github.k2-fsa.sherpa-onnx:sherpa-onnx-native-lib-linux-x64:v1.13.8")
     // Dispatchers.Main על תהליכון ה-UI של Swing.
@@ -65,4 +65,9 @@ tasks.withType<JavaExec>().configureEach {
 tasks.test {
     useJUnitPlatform()
     workingDir = rootProject.projectDir // בדיקות ה-Live קוראות את .env מהשורש
+    // WakeWordBuildScriptTest קוראת את שני הקבצים האלה: בלי ההצהרה, שינוי רק בהם היה מדלג על הבדיקה (UP-TO-DATE).
+    inputs.files(
+        rootProject.file("androidApp/build.gradle.kts"),
+        rootProject.file("androidApp/src/main/kotlin/com/aigame/speech/AndroidWakeWordDetector.kt"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
 }

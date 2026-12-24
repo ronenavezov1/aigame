@@ -6,7 +6,6 @@ import com.aiagent.lib.agent.AiAgent
 import com.aiagent.lib.llm.ModelTier
 import com.aigame.objects.ConversationLine
 import com.aigame.objects.HeardLine
-import com.aigame.objects.Player
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -64,7 +63,7 @@ class RoomOrchestrator(private val context: RoomOrchestratorContext) {
                 appendLine("- ${p.name} (פנייה: ${p.address.hebrew})")
                 if (p.background.isNotBlank()) appendLine("  רקע: ${p.background}")
                 if (p.character.isNotBlank()) appendLine("  אופי: ${p.character}")
-                if (p.tasks.isNotEmpty()) appendLine("  משימות שהמארח נתן לו: ${p.tasks.joinToString("; ")}")
+                if (p.tasks.isNotEmpty()) appendLine("  משימות שכבר ביצע הערב: ${p.tasks.joinToString("; ")}")
             }
         }
         appendLine()
@@ -103,12 +102,16 @@ class RoomOrchestrator(private val context: RoomOrchestratorContext) {
               סיפור שמישהו סיפר, תוכנית, דעה, משהו שמישהו אמר על מישהו אחר. בספק — שמור. רק פטפוט ריק
               ("תעביר את הבקבוק", "מה השעה") — לא. משפט אחד, עם השמות כשהם ידועים. אל תשמור רגע שכבר נשמר.
               רגע אחד בכל כמה דקות: אם יש כמה — שמור את הכי טוב. מוקדם מדי — הכלי יגיד.
+              חוץ מזה: שמישהו לא ביצע משימה, התחמק ממנה או הלשין על מישהו — לא שומרים, לא ברגעים ולא בכרטיס
+              של שחקן. זה אמור להישכח אחרי רבע שעה.
             - update_player: מידע ברור על שחקן שנמצא פה — רק כשהשם שלו נאמר, ורק מה שבאמת נאמר. אל תנחש מי דיבר.
             - wake_host: מעיר את המארח, שיגיב בקול. בשלושה מקרים, עם הסיבה ב-why:
               "פנו אליו" — מישהו קרא לו בשם, שאל אותו, ביקש ממנו, או ענה לו. תמיד — גם אם הוא הוער לא מזמן.
               "דיברו עליו" — מדברים עליו, לא אליו.
-              "קרה משהו" — משהו שהוא היה רוצה להגיב עליו עכשיו: כוסית, הצהרה, מישהו שמשתמט ממשימה שקיבל, ריב,
-              רגע מצחיק או מביך. אל תתבייש להעיר אותו — אם הוער לא מזמן, הכלי יגיד לך.
+              "קרה משהו" — משהו שהוא היה רוצה להגיב עליו עכשיו: כוסית, הצהרה, ריב, רגע מצחיק או מביך.
+              אל תתבייש להעיר אותו — אם הוער לא מזמן, הכלי יגיד לך.
+              משימות שהמארח נתן כבר בוצעו — אל תעיר אותו כדי לדרוש משימה או לבדוק אם נעשתה. מישהו פנה
+              אליו והלשין שמשימה לא בוצעה — זה "פנו אליו", כמו כל פנייה.
               ב-what: מי אמר מה — כשאפשר, במילים שנאמרו. לכל היותר פעם אחת בסבב.
               מה שכבר מופיע בשיחה עם המארח — הוא כבר שמע וענה. אל תעיר אותו על זה שוב.
             אם לא קרה שום דבר ששווה משהו — אל תעשה כלום, וענה "אין חדש".
@@ -156,12 +159,10 @@ private class UpdatePlayerAction(private val context: RoomOrchestratorContext) :
         val asked = args["name"]?.toString()?.trim().orEmpty()
         val player = context.memory.player(asked)?.takeIf { it.present }
             ?: return "אין שחקן בשם '$asked' שנמצא פה. הנוכחים: ${context.memory.present.joinToString { it.name }}"
-        context.addPlayer(
-            Player(
-                name = player.name,
-                background = args["background"]?.toString()?.trim().orEmpty(),
-                character = args["character"]?.toString()?.trim().orEmpty(),
-            )
+        context.updateCard(
+            player.name,
+            background = args["background"]?.toString()?.trim().orEmpty(),
+            character = args["character"]?.toString()?.trim().orEmpty(),
         )
         return "הכרטיס של ${player.name} עודכן."
     }
@@ -206,7 +207,7 @@ private class WakeHostAction(private val context: RoomOrchestratorContext) : Act
         if (woke.get()) return "כבר הערת אותו בסבב הזה."
         if (!context.hostIsFree()) {
             context.keepMissedWake(what, why)
-            return "המארח לא פנוי עכשיו — מדבר עם מישהו, או שההקשבה כובתה. לא הוער; בסבב הבא תראה את זה שוב, ותוכל לנסות שוב."
+            return "המארח לא פנוי עכשיו — מדבר עם מישהו, או שההקשבה כובתה. לא הוער; אולי תראה את זה שוב בסבב הבא, ואז תוכל לנסות שוב."
         }
         if (!woke.compareAndSet(false, true)) return "כבר הערת אותו בסבב הזה."
         context.wakeHost(what)

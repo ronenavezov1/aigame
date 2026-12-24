@@ -36,6 +36,7 @@ import kotlin.random.Random
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -173,6 +174,43 @@ class HostProcessTest {
         assertEquals("מהנדס, אוהב בירה", restart().players.getValue("רוני").background)
     }
 
+    /** המנתח רץ ברקע אחרי מי שדיבר — גם אחרי "ביי, הלכתי". עדכון הכרטיס לא מחזיר אותו. */
+    @Test
+    fun `someone says he is leaving - he stays marked as gone, also after the profiler updates his card`() = runTest {
+        val llm = ScriptedLlm { history ->
+            val input = (history.first() as AgentHistory.UserInput).text
+            when {
+                history.last() !is AgentHistory.UserInput -> LlmResponse(textReply = "לך לשלום.")
+                input.startsWith("השחקן:") -> LlmResponse(functionCalls = listOf(FunctionCall("update_profile", mapOf("background" to "", "character" to "פורש מוקדם"))))
+                else -> LlmResponse(functionCalls = listOf(FunctionCall("set_present", mapOf("players" to "רוני", "status" to "הלך"))))
+            }
+        }
+        val party = party(llm)
+        party.appStateManager.updateHostMemory { it.copy(players = mapOf("רוני" to Player("רוני"))) }
+
+        party.appStateManager.events.addHostEvent(HostEvent.Heard("יאללה ביי, הלכתי", SpeakerGuess("רוני", 0.8f)))
+        advanceUntilIdle()
+
+        val roni = party.memory.players.getValue("רוני")
+        assertEquals("פורש מוקדם", roni.character) // המנתח באמת רץ
+        assertFalse(roni.present)
+        assertFalse(restart().players.getValue("רוני").present)
+    }
+
+    /** מנתח השחקנים כותב לכרטיס, והכרטיס נשאר גם לערב הבא. */
+    @Test
+    fun `the profiler is told not to keep undone tasks on the card`() = runTest {
+        val llm = ScriptedLlm { LlmResponse(textReply = "אין חדש") }
+        val party = party(llm)
+        party.appStateManager.updateHostMemory { it.copy(players = mapOf("רוני" to Player("רוני"))) }
+
+        party.appStateManager.events.addHostEvent(HostEvent.Heard("לא עשיתי", SpeakerGuess("רוני", 0.8f)))
+        advanceUntilIdle()
+
+        val profiler = llm.systemPrompts.single { "מנתח אישיות" in it }
+        assertTrue("הלשנות על משימות" in profiler, profiler) // גם של מי שהלשין
+    }
+
     @Test
     fun `an unidentified guest does not wake the profiler`() = runTest {
         val llm = ScriptedLlm { history ->
@@ -268,7 +306,10 @@ class HostProcessTest {
         // הכל כבר בקבצים — בלי לחכות לשום שמירה.
         assertEquals(party.memory.players, restart().players)
 
-        // אחרי השקט הוא חוזר לישון, וההבעה מתאפסת.
+        // היא חדשה: מקשיב למה שהיא תספר על עצמה. לא ענתה — חוזר לישון, וההבעה מתאפסת.
+        val question = checkNotNull(party.appStateManager.hostState.value.call)
+        party.host.nobodyAnswered(question.at)
+        advanceUntilIdle()
         assertEquals(Phase.SLEEPING, party.appStateManager.hostState.value.phase)
         assertEquals(Expression.NEUTRAL, party.appStateManager.hostState.value.expression)
     }
@@ -277,7 +318,7 @@ class HostProcessTest {
     fun `what he learns about a player during the game is kept - nothing known is lost`() = runTest {
         val llm = ScriptedLlm { history ->
             if (history.last() is AgentHistory.UserInput) {
-                LlmResponse(functionCalls = listOf(FunctionCall("add_player", mapOf("name" to "דנה", "character" to "תחרותית, לא מוותרת"))))
+                LlmResponse(functionCalls = listOf(FunctionCall("update_player", mapOf("name" to "דנה", "character" to "תחרותית, לא מוותרת"))))
             } else {
                 LlmResponse(textReply = "רשמתי.")
             }

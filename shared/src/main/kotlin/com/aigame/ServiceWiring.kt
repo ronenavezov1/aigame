@@ -15,6 +15,7 @@ import com.aigame.speech.NoTextToSpeech
 import com.aigame.speech.SpeakerRecognizer
 import com.aigame.speech.SpeechToText
 import com.aigame.speech.TextToSpeech
+import com.aigame.speech.WakeWordDetector
 import com.aigame.storage.DataFiles
 import com.aigame.storage.ExamplesStorage
 import com.aigame.storage.FolderDataFiles
@@ -43,6 +44,8 @@ class AppServices(
     /** השם שלו — קבוע: HOST_NAME. */
     val hostName: String,
     val wakeSchedule: WakeSchedule,
+    /** הגלאי של השם, מהפלטפורמה. אין מודל — NoWakeWordDetector, ואף אחד לא מקשיב לשם. בלי ברירת מחדל: אי אפשר לשכוח אותו. */
+    val wakeWord: WakeWordDetector,
 ) {
     /** יש מוח: המארח רץ על Claude. בלעדיו הוא אומר משפט קבוע. */
     val isBrainConfigured: Boolean get() = llms.claude != null
@@ -52,7 +55,7 @@ class AppServices(
 //  המקום היחיד שבונה את השירותים — לשתי האפליקציות.
 //
 //  ההגדרות מגיעות כפונקציה: במחשב מה-.env (Env), באנדרואיד מה-BuildConfig.
-//  את מה שתלוי בפלטפורמה — התיקייה וטביעת הקול — כל אפליקציה בונה בעצמה.
+//  את מה שתלוי בפלטפורמה — התיקייה, טביעת הקול והגלאי של השם — כל אפליקציה בונה בעצמה.
 //
 //    מוח       Claude (ANTHROPIC_API_KEY) → llms. את HostOrchestrator בונה HostProcess
 //    מודל ביתי Ollama ברשת שלך (LOCAL_LLM_URL + LOCAL_LLM_MODEL) → llms. אף סוכן עוד לא משתמש בו
@@ -62,7 +65,12 @@ class AppServices(
 
 object ServiceWiring {
 
-    fun build(settings: (String) -> String?, dataDir: Path, recognizer: SpeakerRecognizer): AppServices {
+    fun build(
+        settings: (String) -> String?,
+        dataDir: Path,
+        recognizer: SpeakerRecognizer,
+        wakeWord: WakeWordDetector,
+    ): AppServices {
         Files.createDirectories(dataDir)
         log.info("הזיכרון נשמר ב-{}", dataDir)
 
@@ -85,6 +93,7 @@ object ServiceWiring {
             files = FolderDataFiles(dataDir),
             hostName = HOST_NAME,
             wakeSchedule = wakeSchedule(settings),
+            wakeWord = wakeWord,
         )
     }
 

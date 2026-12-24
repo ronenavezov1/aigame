@@ -28,7 +28,6 @@ class VoiceprintRepositoryTest {
     private val voices = VoiceprintRepository(appStateManager, recognizer)
 
     init {
-        // זיהוי שוקל רק מי שהגיע.
         appStateManager.updateHostMemory { it.copy(players = listOf("רוני", "דנה", "אורן").associateWith(::Player)) }
     }
 
@@ -63,12 +62,41 @@ class VoiceprintRepositoryTest {
         assertEquals("אורן", guess?.maybe)
     }
 
+    /** "היי, הגעתי" — בלי שם: הקול אומר מי זה, גם כשהוא עוד מסומן שלא פה. */
     @Test
-    fun `a player who did not come is not recognized - even with a voiceprint`() {
+    fun `someone marked away is recognized when nobody here sounds like him`() {
         enroll("רוני", 1)
-        appStateManager.updateHostMemory { it.copy(players = it.players + ("רוני" to it.players.getValue("רוני").copy(present = false))) }
+        enroll("דנה", 2)
+        memory.setPresent("רוני", false)
 
-        assertNull(voices.identify(recording(1, seconds = 1)))
+        assertEquals("רוני", voices.identify(recording(1, seconds = 1))?.name)
+        assertEquals("דנה", voices.identify(recording(2, seconds = 1))?.name)
+        assertNull(voices.identify(recording(3, seconds = 1)))
+    }
+
+    /** זיהוי של שני קולות: של רוני, שמסומן שלא פה, ושל אורן, שפה. הדמיון של ההקלטה לכל אחד — [away] ו-[here]. */
+    private fun guess(away: Float, here: Float): Pair<String?, String?> {
+        // שלושה צירים: רוני, אורן, והשאר. ההקלטה (5) — בזווית שנותנת בדיוק את שני הדמיונות.
+        val rest = kotlin.math.sqrt(1 - away * away - here * here)
+        val angled = FakeRecognizer(
+            mapOf(1.toByte() to floatArrayOf(1f, 0f, 0f), 2.toByte() to floatArrayOf(0f, 1f, 0f), 5.toByte() to floatArrayOf(away, here, rest))
+        )
+        val voices = VoiceprintRepository(appStateManager, angled)
+        memory.setPresent("רוני", true)
+        enroll("רוני", 1, voices)
+        enroll("אורן", 2, voices)
+        memory.setPresent("רוני", false)
+        return voices.identify(recording(5, seconds = 1)).let { it?.name to it?.maybe }
+    }
+
+    /** מי שפה מקבל יתרון קטן — אבל לא כשהקול של מי שלא פה דומה בהרבה יותר, ותמיד אומרים כשזה קרוב. */
+    @Test
+    fun `someone here comes first, unless the voice of someone away is much closer`() {
+        assertEquals("אורן" to "רוני", guess(away = 0.65f, here = 0.6f)) // קצת יותר דומה למי שלא פה
+        assertEquals("רוני" to null, guess(away = 0.8f, here = 0.52f)) // הרבה יותר
+        assertEquals("אורן" to null, guess(away = 0.6f, here = 0.65f))
+        assertEquals("רוני" to "אורן", guess(away = 0.51f, here = 0.49f)) // רק הוא עבר את הסף — אבל בקושי
+        assertEquals(null to null, guess(away = 0.45f, here = 0.4f))
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.aigame.objects.PartyClock
 import com.aigame.objects.Player
 import com.aigame.objects.Task
 import com.aigame.state.AppStateManager
+import com.aigame.state.HostMemoryState
 import com.aigame.storage.MemoryStore
 
 // כמה זמן משפט נשאר בשיחה. מה שנאמר לפני כן כבר לא רלוונטי — מה שחשוב
@@ -33,8 +34,8 @@ class MemoryRepository(
     fun load() = stateManager.updateHostMemory { storage.load() }
 
     /**
-     * שחקן חדש, או עדכון של קיים לפי שם. פרט ריק לא מוחק את מה שכבר ידוע.
-     * מי שנרשם או מעודכן — מדבר עכשיו, אז הוא כאן: מסומן נוכח.
+     * שחקן חדש, או עדכון של קיים לפי שם. פרט ריק לא מוחק את מה שכבר ידוע. חדש — הוא כאן; אצל קיים
+     * הנוכחות לא משתנה, כי אפשר לספר גם על מי שכבר הלך. היא משתנה רק ב-setPresent.
      */
     fun addPlayer(player: Player) {
         stateManager.updateHostMemory { memory ->
@@ -43,11 +44,24 @@ class MemoryRepository(
                 background = player.background.ifBlank { old.background },
                 character = player.character.ifBlank { old.character },
                 address = if (player.address == Address.UNKNOWN) old.address else player.address,
-                present = true,
-            ) ?: player
+            ) ?: levelInDraw(player, memory)
             memory.copy(players = memory.players + (merged.name to merged))
         }
         savePlayers()
+    }
+
+    /**
+     * מה שהסוכנים למדו על שחקן קיים — ותו לא. בשונה מ-addPlayer לא נוגע בנוכחות: מנתח השחקנים
+     * רץ ברקע גם אחרי "ביי, הלכתי". פרט ריק לא מוחק; השחקן נמחק בינתיים — לא קורה כלום.
+     */
+    fun updateCard(name: String, background: String, character: String, address: Address = Address.UNKNOWN) {
+        updatePlayer(name) {
+            it.copy(
+                background = background.ifBlank { it.background },
+                character = character.ifBlank { it.character },
+                address = if (address == Address.UNKNOWN) it.address else address,
+            )
+        }
     }
 
     /** משימה (גם קנס): אצל כל שחקן שקיבל אותה. */
@@ -100,9 +114,23 @@ class MemoryRepository(
         storage.saveMoments(emptyList())
     }
 
-    /** סימון בהגדרות: הגיע הערב, או לא. */
+    /** נמצא פה עכשיו, או לא: סימון במסך השחקנים, או שאמרו למארח "הגעתי" / "הלכתי". */
     fun setPresent(player: String, present: Boolean) {
-        updatePlayer(player) { it.copy(present = present) }
+        stateManager.updateHostMemory { memory ->
+            val old = memory.player(player) ?: return@updateHostMemory memory
+            val marked = if (present && !old.present) levelInDraw(old, memory) else old
+            memory.copy(players = memory.players + (old.name to marked.copy(present = present)))
+        }
+        savePlayers()
+    }
+
+    /**
+     * מי שמצטרף באמצע הערב מתחיל בהגרלה בשורה עם מי שנבחר הכי פחות ממי שכבר פה. ההגרלה מעדיפה את מי
+     * שנבחר פחות, ובלי זה הוא היה נבחר בכל התעוררות עד שהשלים את הפער.
+     */
+    private fun levelInDraw(player: Player, memory: HostMemoryState): Player {
+        val least = memory.present.minOfOrNull { it.picks } ?: return player
+        return player.copy(picks = maxOf(player.picks, least))
     }
 
     /** פרס: עוד יכולת לשחקן. */
@@ -134,6 +162,11 @@ class MemoryRepository(
     /** תור אחד בשיחה: מה נאמר לסוכן, ומה הוא ענה. */
     fun addConversation(input: ConversationLine, answer: ConversationLine) {
         stateManager.updateHostMemory { it.copy(conversation = it.conversation + input + answer) }
+    }
+
+    /** שורה אחת של המארח, בלי קלט לפניה — "טוב, לא משנה." כשקראו לו ולא ענו. */
+    fun addHostLine(line: ConversationLine) {
+        stateManager.updateHostMemory { it.copy(conversation = it.conversation + line) }
     }
 
     /** ההגרלה בחרה אותם — עוד פעם אחת לכל אחד. */
