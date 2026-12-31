@@ -196,7 +196,7 @@ class HostOrchestratorTest {
         assertEquals("לשיר את ההמנון בעמידה על כיסא", idea)
     }
 
-    /** ההגרלה בין דוגמה מוכנה להמצאה: תמיד ממציא, ותמיד דוגמה (הראשונה שמתאימה). */
+    /** שתי ההגרלות: תמיד רגילה, מהממציא — ותמיד נועזת, מהדוגמאות (הראשונה שמתאימה). */
     private val inventing = FixedRandom(99)
     private val fromExamples = FixedRandom(0)
 
@@ -211,9 +211,9 @@ class HostOrchestratorTest {
     @Test
     fun `sometimes the task is straight from the examples - one that fits, and not the same one twice`() = runTest {
         val examples = HostExamples(tasks = listOf(
-            TaskExample("בת, שבי על הברכיים של בן", players = "בת ובן"),
-            TaskExample("בן, תן לבת למרוח לך אודם", players = "בן ובת"),
-            TaskExample("לספר על הדייט הכי גרוע", players = "1"),
+            TaskExample("בת, שבי על הברכיים של בן", players = "בת ובן", bold = true),
+            TaskExample("בן, תן לבת למרוח לך אודם", players = "בן ובת", bold = true),
+            TaskExample("לספר על הדייט הכי גרוע", players = "1", bold = true),
         ))
         val llm = askInventor("רוני")
         val context = FakeContext(Llms(claude = llm), boysAndDana, examples)
@@ -228,6 +228,51 @@ class HostOrchestratorTest {
         assertTrue(given[1].startsWith("לספר על הדייט הכי גרוע"), given[1])
         assertTrue(given[2].startsWith("בן, תן לבת למרוח לך אודם"), given[2]) // נגמרו — מתחילים מחדש
         assertTrue(llm.systemPrompts.none { "ממציא משימות" in it }, "הממציא לא נשאל")
+    }
+
+    private val bothKinds = HostExamples(tasks = listOf(
+        TaskExample("נשיקה בצוואר", players = "1", bold = true),
+        TaskExample("לספר מתי בכית", players = "1"),
+    ))
+
+    /** הערב הוא גם וגם: ההגרלה בקוד, כי המודל לבד הולך תמיד לנועזת. */
+    @Test
+    fun `some of the tasks are bold, most are not`() = runTest {
+        var bold = 0
+        repeat(300) { seed ->
+            val llm = askInventor("רוני")
+            HostOrchestrator(FakeContext(Llms(claude = llm), boysAndDana, bothKinds), Random(seed)).run(HostInput.WakeUp(listOf(roni)))
+            val inventor = llm.systemPrompts.singleOrNull { "ממציא משימות" in it }
+            if ("נשיקה בצוואר" in (inventor ?: llm.toolResult())) bold++
+        }
+        assertTrue(bold in 90..150, "$bold מתוך 300")
+    }
+
+    /** הממציא רואה רק את הסוג שיצא: דוגמה נועזת אחת מספיקה כדי שגם הרגילה תצא מינית. */
+    @Test
+    fun `asked for a kind - that is the kind, in the examples and in the instructions`() = runTest {
+        suspend fun inventorPrompt(kind: String, random: Random): String {
+            val llm = askInventor("רוני", kind)
+            HostOrchestrator(FakeContext(Llms(claude = llm), boysAndDana, bothKinds.copy(tasks = bothKinds.tasks.map { it.copy(players = "כולם") })), random)
+                .run(HostInput.Heard("תן לי משימה"))
+            return llm.systemPrompts.single { "ממציא משימות" in it }
+        }
+        val regular = inventorPrompt("רגילה", fromExamples) // ההגרלה הייתה מוציאה נועזת
+        assertTrue("לספר מתי בכית" in regular && "בלי שום דבר מיני" in regular, regular)
+        assertFalse("נשיקה בצוואר" in regular, regular)
+
+        val bold = inventorPrompt("נועזת", inventing) // ההגרלה הייתה מוציאה רגילה
+        assertTrue("נשיקה בצוואר" in bold && "הפעם נועזת" in bold, bold)
+        assertFalse("לספר מתי בכית" in bold || "בלי שום דבר מיני" in bold, bold)
+    }
+
+    @Test
+    fun `a task straight from the examples is of the kind that was asked for`() = runTest {
+        for ((kind, expected) in listOf("רגילה" to "לספר מתי בכית", "נועזת" to "נשיקה בצוואר")) {
+            val llm = askInventor("רוני", kind)
+            HostOrchestrator(FakeContext(Llms(claude = llm), boysAndDana, bothKinds), fromExamples).run(HostInput.Heard("תן לי משימה"))
+            assertTrue(llm.toolResult().startsWith(expected), llm.toolResult())
+        }
     }
 
     /** אותה משימה לא חוזרת גם אצל מישהו אחר. */
@@ -285,11 +330,11 @@ class HostOrchestratorTest {
     private val boysAndDana = HostMemoryState(players = listOf(roni, oren, dana).associateBy { it.name })
 
     /** הסוכן הראשי מבקש מהממציא רעיון ל-[players]; הממציא עונה; הסוכן מסיים. */
-    private fun askInventor(players: String) = ScriptedLlm { history ->
+    private fun askInventor(players: String, kind: String = "") = ScriptedLlm { history ->
         val input = (history.first() as AgentHistory.UserInput).text
         when {
             input.startsWith("משימה ל") -> LlmResponse(textReply = "צ'ייסר בלי ידיים")
-            history.last() is AgentHistory.UserInput -> LlmResponse(functionCalls = listOf(FunctionCall("invent_task", mapOf("players" to players))))
+            history.last() is AgentHistory.UserInput -> LlmResponse(functionCalls = listOf(FunctionCall("invent_task", mapOf("players" to players, "kind" to kind))))
             else -> LlmResponse(textReply = "יאללה.")
         }
     }

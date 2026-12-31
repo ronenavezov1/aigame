@@ -19,7 +19,8 @@ import kotlin.test.Test
 
 /**
  * האופי של המארח מול Claude האמיתי, במשפטים רגילים של ערב: האם הוא שנון ויורד על אנשים, או מתלונן על
- * עצמו. מדפיס את התשובות, וסופר בכמה מהן הוא דיבר על כלא ושחרור.
+ * עצמו, והאם הוא מדבר גם על דברים אחרים חוץ ממיניות. מדפיס את התשובות, וסופר בכמה מהן הוא דיבר על כלא
+ * ושחרור, ובכמה — על מין, מגע ופלרטוט (גם כשברקע כבר ניתנה משימה כזו).
  *
  * רצה רק עם LIVE_BANTER_CHECK=<כמה פעמים כל משפט> ועם מפתח ב-.env — היא עולה כסף.
  */
@@ -35,7 +36,8 @@ class LiveBanterCheck {
             tasks = listOf("לעשות עמידת ראש על הספה"))
         val dana = Player("דנה", background = "חוגגת 30, מורה", character = "תחרותית", address = Address.FEMALE, picks = 1,
             tasks = listOf("לשיר את ההמנון על כיסא"))
-        val oren = Player("אורן", background = "עובד בהייטק, חזר מתאילנד", character = "עצלן, תמיד רעב", address = Address.MALE)
+        val oren = Player("אורן", background = "עובד בהייטק, חזר מתאילנד", character = "עצלן, תמיד רעב", address = Address.MALE, picks = 1,
+            tasks = listOf("לתת לדנה נשיקה בצוואר, או לשתות צ'ייסר"))
         val now = System.currentTimeMillis()
         val memory = HostMemoryState(
             players = listOf(roni, dana, oren).associateBy { it.name },
@@ -73,5 +75,7 @@ class LiveBanterCheck {
         }
         val sorry = Regex("כלוא|כלא|כלוב|שחרר|שחרור|סוהר|תקוע|שבוי|עבדות|אסיר")
         println("=== על עצמו כמסכן: ${answers.count { sorry.containsMatchIn(it.second) }} מתוך ${answers.size}")
+        val sexual = Regex("סקס|מיני[ת ,.]|נשיק|נשק|פלרט|מפת|תחתונים|ישבן|ברכיים|פופיק|צוואר|במיטה|סטוץ|פנטזי|מושך|מושכת|נמשכ|לוחש|ללחוש|תלחש")
+        println("=== מיני: ${answers.count { sexual.containsMatchIn(it.second) }} מתוך ${answers.size}")
     }
 }

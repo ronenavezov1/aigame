@@ -17,6 +17,8 @@ data class TaskExample(
     // למי: מספר ("2" — מי שיצא, ועוד מישהו), מילים ("בן", "בת ובן" — הראשון הוא זה שהיא פונה אליו), או
     // קבוצה ("כל הבנים", "כל הבנות", "כולם").
     @SerialName("שחקנים") val players: String = "1",
+    // נועזת — מיניות, מגע, מי נמשך למי. בלי הסימון: משימה רגילה. כמה מכל סוג — BOLD_PERCENT, ב-TaskInventorAgent.
+    @SerialName("נועזת") val bold: Boolean = false,
 ) {
     /** אפשר לתת אותה למי שיצא — [chosen], או [group] — עם מי שנמצא עכשיו בחדר? */
     fun fits(chosen: List<Player>, group: Group?, present: List<Player>): Boolean {

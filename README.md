@@ -275,7 +275,7 @@ shared/src/main/
     util/            clockText · fixed
     objects/         Player · ConversationLine · HostEvent · Task · Ability · PartyClock · Voiceprint · HostExamples · HostName
                      · CallTiming (הזמנים והספים של הקריאה בשם) · MicAudio
-  resources/         style-examples.json (הסגנון) · task-examples.json · filler-examples.json (משפטי ההמתנה)
+  resources/         style-examples.json (הסגנון) · task-examples.json (המשימות; "נועזת": true — מיניות ומגע, בלי הסימון — רגילה) · filler-examples.json (משפטי ההמתנה)
 desktopApp/src/main/
   kotlin/com/aigame/ Main · AiWiring · Env
     view/            PartyScreen · FaceView · SpeechPlayer · EveningPanel · PlayersPanel

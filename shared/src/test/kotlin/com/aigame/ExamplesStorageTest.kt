@@ -1,6 +1,10 @@
 package com.aigame
 
+import com.aigame.objects.Address
+import com.aigame.objects.Group
+import com.aigame.objects.Player
 import com.aigame.objects.TaskExample
+import com.aigame.objects.members
 import com.aigame.speech.SpeechVoice
 import com.aigame.storage.ExamplesStorage
 import kotlin.test.Test
@@ -18,6 +22,21 @@ class ExamplesStorageTest {
         assertTrue(examples.tasks.all { it.players.isNotBlank() }, "משימה בלי \"שחקנים\"")
         assertTrue(examples.style.slang.none { it.isBlank() }, "סלנג ריק הגיע לסוכן")
         assertTrue(examples.style.lines.isNotEmpty(), "style-examples.json ריק או שבור")
+    }
+
+    /** גם נועזת וגם רגילה לכל מי שיכול לצאת בהגרלה — אחרת הסוג שחסר בא תמיד מהממציא. */
+    @Test
+    fun `there are bold tasks and regular ones for everybody`() {
+        val boy = Player("רוני", address = Address.MALE)
+        val girl = Player("דנה", address = Address.FEMALE)
+        val present = listOf(boy, girl, Player("אורן", address = Address.MALE), Player("נועה", address = Address.FEMALE))
+        val draws = listOf(boy to null, girl to null).map { (who, group) -> listOf(who) to group } +
+            listOf(listOf(boy, girl) to null, present.take(3) to null) + Group.entries.map { it.members(present) to it }
+
+        for ((chosen, group) in draws) for (bold in listOf(true, false)) {
+            val count = ExamplesStorage.load().tasks.count { it.bold == bold && it.fits(chosen, group, present) }
+            assertTrue(count >= 2, "${group ?: chosen.map { it.name }}: רק $count ${if (bold) "נועזות" else "רגילות"}")
+        }
     }
 
     @Test
